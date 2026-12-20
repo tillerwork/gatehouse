@@ -1,0 +1,95 @@
+# CLAUDE.md
+
+Rules for anyone (human or agent) contributing to Gatehouse. Follow them exactly.
+
+Also read `AGENTS.md`: this repo uses Next.js 16, whose APIs differ from older versions. Check the guides in `node_modules/next/dist/docs/` before writing Next.js code (for example, `middleware.ts` is now `proxy.ts`).
+
+## What this repo is
+
+A Next.js starter with a complete, tested auth setup built on [Better Auth](https://better-auth.com/docs): GitHub and Google OAuth, email/password with verification, password reset, two-factor auth, session management, organizations, invitations and roles. The work is planned in `ROADMAP.md` and tracked as GitHub issues labeled `ready`.
+
+## Stack
+
+- Next.js 16 (App Router, `src/` dir), React 19, TypeScript (strict)
+- Better Auth for all auth logic; Drizzle ORM with Postgres
+- Tailwind CSS 4 for UI
+- Vitest for tests; PGlite (`@electric-sql/pglite`) as the in-process Postgres for DB tests
+- pnpm 10, Node 22
+
+## Commands
+
+```bash
+pnpm install
+pnpm dev            # local server on :3000
+pnpm format         # prettier --write
+pnpm format:check
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+All five checks (`format:check`, `lint`, `typecheck`, `test`, `build`) must pass locally before pushing. CI runs the same steps in the `CI` check.
+
+## Dependencies
+
+- `pnpm-lock.yaml` is not committed (it is in `.gitignore`); commits are made through the GitHub API, which cannot carry a lockfile of that size.
+- To keep installs reproducible anyway, every version in `package.json` is exact (no `^` or `~`; `.npmrc` has `save-exact=true`), and `pnpm-workspace.yaml` sets `minimumReleaseAge` so brand-new releases are not installed.
+- Add packages with `pnpm add <pkg>` (or `pnpm add -D`), which writes the exact version. Prefer few, well-known packages.
+
+## Layout
+
+- `src/app/` routes and pages; auth API handler at `src/app/api/auth/[...all]/route.ts`
+- `src/lib/` server and shared code (`auth.ts`, `auth-client.ts`, `env.ts`, `db/`)
+- `src/components/` UI components
+- Tests live next to the code as `*.test.ts(x)`
+
+## Testing rules
+
+- Tests never call real external services: no real GitHub/Google OAuth, no real email, no network.
+- DB tests use a fresh PGlite database per test file with migrations applied (helper in `src/lib/db/`).
+- OAuth: test provider configuration, redirect/callback URL building and account handling with mocked provider responses.
+- Email: use the pluggable mailer; tests capture sent messages instead of sending.
+- Every behavior change comes with tests. Every `security` issue needs tests that prove the protection (for example: signed-out request is redirected, wrong role gets 403, rate limit returns 429, cookie has `HttpOnly`/`Secure`/`SameSite`).
+
+## Better Auth rules
+
+- Check the current Better Auth docs for any API you use; do not guess option names.
+- One server instance in `src/lib/auth.ts`, one client in `src/lib/auth-client.ts`.
+- Schema changes go through the Better Auth CLI / Drizzle migrations; commit the generated migration.
+- Read secrets only through `src/lib/env.ts` (once it exists). Never hard-code secrets, and never commit `.env*` files other than `.env.example`.
+- When a feature needs a new env var, add it to `.env.example` with a comment, and a placeholder in `.github/workflows/ci.yml` if the build needs it.
+
+## Branches and commits
+
+- Never commit to `main` directly. One branch and one PR per issue.
+- Branch names: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `docs/<issue>-<slug>`, `chore/<issue>-<slug>`, `test/<issue>-<slug>`.
+- Conventional Commits: `type(scope): summary` in the imperative, lower case, no period, max 72 chars.
+  - Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `ci`, `build`
+  - Scopes: `auth`, `db`, `ui`, `api`, `config`, `test`, `ci`, `docs`, `deps`, `repo`
+- Split a PR into 2-3 commits by meaning (for example: implementation, then tests, then docs). Each commit has a short body explaining why, and ends with:
+
+  ```
+  Co-Authored-By: Claude <noreply@anthropic.com>
+  ```
+
+## Pull requests
+
+- Title = the main commit header. Body follows `.github/pull_request_template.md`, includes `Closes #<issue>` and the checks you ran.
+- PRs for issues labeled `security` fill in the "Security notes" section and carry the `security` label.
+- Merge with squash once the `CI` check is green.
+- If CI cannot be made green after 3 fix attempts, comment on the PR with what fails and add the `needs-human` label to the PR and the issue.
+- When an issue is done, tick its line in `ROADMAP.md` in the same PR.
+
+## Labels
+
+- `ready` the issue is specified and can be picked up
+- `needs-human` blocked; a person must look at it. Automated runs skip anything with this label
+- `security` touches authentication, sessions, permissions or secrets; needs tests proving the protection
+- `feature`, `maintenance`, `docs` kind of work
+
+## Never
+
+- Commit secrets, real tokens or real user data
+- Disable a check, skip tests, or weaken a security default to make CI pass
+- Change repository settings, rulesets or labels' meaning
