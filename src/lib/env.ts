@@ -1,0 +1,104 @@
+import "server-only";
+import { z } from "zod";
+
+/**
+ * The single, validated source of environment variables for server code.
+ * Read secrets through `env`, never through `process.env` directly, so a
+ * missing or malformed value fails fast with a readable message.
+ */
+
+const SECRET_HINT = "generate one with: openssl rand -base64 32";
+
+/** OAuth providers whose client id and secret must be set together. */
+export const oauthProviders = {
+  github: { id: "GITHUB_CLIENT_ID", secret: "GITHUB_CLIENT_SECRET" },
+  google: { id: "GOOGLE_CLIENT_ID", secret: "GOOGLE_CLIENT_SECRET" },
+} as const;
+
+export type OAuthProvider = keyof typeof oauthProviders;
+
+const required = (what: string) => (issue: { input?: unknown }) =>
+  issue.input === undefined ? "is required" : what;
+
+export const envSchema = z
+  .object({
+    BETTER_AUTH_URL: z.url({
+      protocol: /^https?$/,
+      error: required("must be an http(s) URL, e.g. http://localhost:3000"),
+    }),
+    BETTER_AUTH_SECRET: z
+      .string({ error: required("must be a string") })
+      .min(32, {
+        error: `must be at least 32 characters (${SECRET_HINT})`,
+      }),
+    DATABASE_URL: z.string({ error: required("must be a string") }),
+    GITHUB_CLIENT_ID: z.string().optional(),
+    GITHUB_CLIENT_SECRET: z.string().optional(),
+    GOOGLE_CLIENT_ID: z.string().optional(),
+    GOOGLE_CLIENT_SECRET: z.string().optional(),
+  })
+  .superRefine((values, ctx) => {
+    for (const [name, keys] of Object.entries(oauthProviders)) {
+      const hasId = values[keys.id] !== undefined;
+      const hasSecret = values[keys.secret] !== undefined;
+      if (hasId === hasSecret) continue;
+      const missing = hasId ? keys.secret : keys.id;
+      const present = hasId ? keys.id : keys.secret;
+      ctx.addIssue({
+        code: "custom",
+        path: [missing],
+        message: `is required because ${present} is set (${name} OAuth needs both, or neither)`,
+      });
+    }
+  });
+
+export type Env = z.infer<typeof envSchema>;
+
+export const envKeys = Object.keys(envSchema.shape) as (keyof Env)[];
+
+export class EnvError extends Error {
+  constructor(readonly problems: string[]) {
+    super(
+      [
+        "Invalid environment variables:",
+        ...problems.map((problem) => `  - ${problem}`),
+        "Compare your .env.local with .env.example.",
+      ].join("\n"),
+    );
+    this.name = "EnvError";
+  }
+}
+
+/**
+ * Validates a source of environment variables (defaults to `process.env`).
+ * Blank values count as unset, so an empty line copied from `.env.example`
+ * behaves like a missing variable. Throws `EnvError` listing every problem.
+ */
+export function parseEnv(
+  source: Record<string, string | undefined> = process.env,
+): Env {
+  const input: Record<string, string | undefined> = {};
+  for (const key of envKeys) {
+    const value = source[key];
+    input[key] = value === undefined || value.trim() === "" ? undefined : value;
+  }
+
+  const result = envSchema.safeParse(input);
+  if (result.success) return result.data;
+
+  throw new EnvError(
+    result.error.issues.map((issue) => {
+      const key = issue.path.join(".") || "(env)";
+      return `${key}: ${issue.message}`;
+    }),
+  );
+}
+
+/** Returns the providers that have both a client id and a client secret. */
+export function configuredOAuthProviders(values: Env): OAuthProvider[] {
+  return (Object.keys(oauthProviders) as OAuthProvider[]).filter(
+    (name) => values[oauthProviders[name].id] !== undefined,
+  );
+}
+
+export const env: Env = parseEnv();
