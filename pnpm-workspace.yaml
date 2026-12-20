@@ -1,0 +1,7 @@
+ignoredBuiltDependencies:
+  - sharp
+  - unrs-resolver
+
+# No lockfile is committed (see CLAUDE.md), so guard against freshly published,
+# possibly compromised versions: only install versions at least 1 day old.
+minimumReleaseAge: 1440
