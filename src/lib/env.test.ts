@@ -1,0 +1,189 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// `server-only` throws outside a React Server environment; Vitest is not one.
+vi.mock("server-only", () => ({}));
+
+const validEnv = {
+  BETTER_AUTH_URL: "http://localhost:3000",
+  BETTER_AUTH_SECRET: "a".repeat(32),
+  DATABASE_URL: "postgres://postgres:postgres@localhost:5432/gatehouse",
+};
+
+async function loadEnvModule() {
+  vi.resetModules();
+  return import("./env");
+}
+
+function stubEnv(values: Record<string, string | undefined>) {
+  for (const [key, value] of Object.entries(values)) vi.stubEnv(key, value);
+}
+
+function problemsOf(fn: () => unknown): string[] {
+  try {
+    fn();
+  } catch (error) {
+    return (error as { problems: string[] }).problems;
+  }
+  throw new Error("expected parseEnv to throw");
+}
+
+beforeEach(() => {
+  stubEnv({
+    ...validEnv,
+    GITHUB_CLIENT_ID: undefined,
+    GITHUB_CLIENT_SECRET: undefined,
+    GOOGLE_CLIENT_ID: undefined,
+    GOOGLE_CLIENT_SECRET: undefined,
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe("parseEnv", () => {
+  it("accepts a valid env without OAuth providers", async () => {
+    const { parseEnv, configuredOAuthProviders } = await loadEnvModule();
+    const parsed = parseEnv(validEnv);
+    expect(parsed).toMatchObject(validEnv);
+    expect(parsed.GITHUB_CLIENT_ID).toBeUndefined();
+    expect(configuredOAuthProviders(parsed)).toEqual([]);
+  });
+
+  it("accepts fully configured OAuth providers", async () => {
+    const { parseEnv, configuredOAuthProviders } = await loadEnvModule();
+    const parsed = parseEnv({
+      ...validEnv,
+      GITHUB_CLIENT_ID: "gh-id",
+      GITHUB_CLIENT_SECRET: "gh-secret",
+      GOOGLE_CLIENT_ID: "google-id",
+      GOOGLE_CLIENT_SECRET: "google-secret",
+    });
+    expect(configuredOAuthProviders(parsed)).toEqual(["github", "google"]);
+  });
+
+  it("fails when the secret is missing", async () => {
+    const { parseEnv, EnvError } = await loadEnvModule();
+    const source = { ...validEnv, BETTER_AUTH_SECRET: undefined };
+    expect(() => parseEnv(source)).toThrow(EnvError);
+    expect(problemsOf(() => parseEnv(source))).toEqual([
+      "BETTER_AUTH_SECRET: is required",
+    ]);
+  });
+
+  it("treats a blank secret as missing", async () => {
+    const { parseEnv } = await loadEnvModule();
+    expect(
+      problemsOf(() => parseEnv({ ...validEnv, BETTER_AUTH_SECRET: "  " })),
+    ).toEqual(["BETTER_AUTH_SECRET: is required"]);
+  });
+
+  it("fails when the secret is shorter than 32 characters", async () => {
+    const { parseEnv } = await loadEnvModule();
+    const source = { ...validEnv, BETTER_AUTH_SECRET: "a".repeat(31) };
+    expect(() => parseEnv(source)).toThrow(
+      "BETTER_AUTH_SECRET: must be at least 32 characters",
+    );
+  });
+
+  it("fails when BETTER_AUTH_URL is not an http(s) URL", async () => {
+    const { parseEnv } = await loadEnvModule();
+    for (const url of ["localhost:3000", "not a url", "ftp://example.com"]) {
+      expect(() => parseEnv({ ...validEnv, BETTER_AUTH_URL: url })).toThrow(
+        "BETTER_AUTH_URL: must be an http(s) URL",
+      );
+    }
+  });
+
+  it("fails when DATABASE_URL is missing", async () => {
+    const { parseEnv } = await loadEnvModule();
+    expect(
+      problemsOf(() => parseEnv({ ...validEnv, DATABASE_URL: "" })),
+    ).toEqual(["DATABASE_URL: is required"]);
+  });
+
+  it("fails when a provider has only a client id", async () => {
+    const { parseEnv } = await loadEnvModule();
+    expect(
+      problemsOf(() => parseEnv({ ...validEnv, GITHUB_CLIENT_ID: "gh-id" })),
+    ).toEqual([
+      "GITHUB_CLIENT_SECRET: is required because GITHUB_CLIENT_ID is set (github OAuth needs both, or neither)",
+    ]);
+  });
+
+  it("fails when a provider has only a client secret", async () => {
+    const { parseEnv } = await loadEnvModule();
+    expect(
+      problemsOf(() =>
+        parseEnv({ ...validEnv, GOOGLE_CLIENT_SECRET: "google-secret" }),
+      ),
+    ).toEqual([
+      "GOOGLE_CLIENT_ID: is required because GOOGLE_CLIENT_SECRET is set (google OAuth needs both, or neither)",
+    ]);
+  });
+
+  it("lists every problem in one readable message", async () => {
+    const { parseEnv } = await loadEnvModule();
+    expect(() =>
+      parseEnv({ BETTER_AUTH_URL: "http://localhost:3000" }),
+    ).toThrowError(
+      [
+        "Invalid environment variables:",
+        "  - BETTER_AUTH_SECRET: is required",
+        "  - DATABASE_URL: is required",
+        "Compare your .env.local with .env.example.",
+      ].join("\n"),
+    );
+  });
+});
+
+describe("env", () => {
+  it("is parsed from process.env on import", async () => {
+    stubEnv({ GITHUB_CLIENT_ID: "gh-id", GITHUB_CLIENT_SECRET: "gh-secret" });
+    const { env } = await loadEnvModule();
+    expect(env.BETTER_AUTH_URL).toBe(validEnv.BETTER_AUTH_URL);
+    expect(env.GITHUB_CLIENT_ID).toBe("gh-id");
+  });
+
+  it("fails fast on import when process.env is invalid", async () => {
+    stubEnv({ BETTER_AUTH_SECRET: "too-short" });
+    await expect(loadEnvModule()).rejects.toThrow(
+      "BETTER_AUTH_SECRET: must be at least 32 characters",
+    );
+  });
+});
+
+describe("env files stay in sync with the schema", () => {
+  const root = process.cwd();
+
+  it(".env.example lists exactly the schema's variables", async () => {
+    const { envKeys } = await loadEnvModule();
+    const example = readFileSync(join(root, ".env.example"), "utf8");
+    const keys = [...example.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map(
+      (match) => match[1],
+    );
+    expect([...keys].sort()).toEqual([...envKeys].sort());
+  });
+
+  it("CI placeholders are known variables and pass validation", async () => {
+    const { envKeys, parseEnv } = await loadEnvModule();
+    const workflow = readFileSync(
+      join(root, ".github/workflows/ci.yml"),
+      "utf8",
+    );
+    const block = workflow.match(/^ {4}env:\n((?: {6}.*\n)+)/m)?.[1] ?? "";
+    const placeholders = Object.fromEntries(
+      [...block.matchAll(/^ {6}([A-Z][A-Z0-9_]*): (.*)$/gm)].map((match) => [
+        match[1],
+        match[2].trim(),
+      ]),
+    );
+    expect(Object.keys(placeholders).length).toBeGreaterThan(0);
+    for (const key of Object.keys(placeholders)) {
+      expect(envKeys).toContain(key);
+    }
+    expect(() => parseEnv(placeholders)).not.toThrow();
+  });
+});
