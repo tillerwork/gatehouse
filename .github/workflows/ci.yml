@@ -24,6 +24,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+          # setup-node caches automatically from packageManager, which needs a
+          # lockfile; there is none (see CLAUDE.md).
+          package-manager-cache: false
       # No lockfile is committed (see CLAUDE.md); versions are pinned in package.json.
       - run: pnpm install --no-frozen-lockfile
       - run: pnpm format:check
