@@ -1,6 +1,6 @@
 import "server-only";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db";
@@ -15,19 +15,31 @@ import { siteConfig } from "@/lib/site";
 export type AuthDb = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /**
- * Builds a Better Auth instance on top of the given database. The app uses
- * the single `auth` instance below; tests call this with a PGlite database.
+ * The options every Better Auth instance in this repo shares, minus plugins.
+ * `createAuth` adds the app's plugins; the test-only instance in
+ * `auth-test-utils.ts` adds Better Auth's `testUtils` instead, so sessions it
+ * creates are valid for the app instance too.
  *
  * The secret and base URL come only from the validated `env`, so a missing or
  * short `BETTER_AUTH_SECRET` fails at startup instead of falling back to
  * Better Auth's built-in development secret.
  */
-export function createAuth(database: AuthDb) {
-  return betterAuth({
+export function authOptions(database: AuthDb) {
+  return {
     appName: siteConfig.name,
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(database, { provider: "pg", schema }),
+  } satisfies BetterAuthOptions;
+}
+
+/**
+ * Builds a Better Auth instance on top of the given database. The app uses
+ * the single `auth` instance below; tests call this with a PGlite database.
+ */
+export function createAuth(database: AuthDb) {
+  return betterAuth({
+    ...authOptions(database),
     // Lets server actions set auth cookies; must stay the last plugin.
     plugins: [nextCookies()],
   });
