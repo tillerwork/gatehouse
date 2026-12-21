@@ -7,7 +7,7 @@ Each line is one GitHub issue and one pull request, done roughly in order. Tick 
 - [x] Typed environment variables with validation (`src/lib/env.ts`)
 - [x] Drizzle ORM + Postgres client, migration setup and PGlite test helper
 - [x] Better Auth server instance, Drizzle adapter, auth schema and API route
-- [ ] Better Auth client and server-side `getSession` helper
+- [x] Better Auth client and server-side `getSession` helper
 
 ## 2. Sign-in methods
 
