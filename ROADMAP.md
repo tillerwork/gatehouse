@@ -5,7 +5,7 @@ Each line is one GitHub issue and one pull request, done roughly in order. Tick 
 ## 1. Foundation
 
 - [x] Typed environment variables with validation (`src/lib/env.ts`)
-- [ ] Drizzle ORM + Postgres client, migration setup and PGlite test helper
+- [x] Drizzle ORM + Postgres client, migration setup and PGlite test helper
 - [ ] Better Auth server instance, Drizzle adapter, auth schema and API route
 - [ ] Better Auth client and server-side `getSession` helper
 
