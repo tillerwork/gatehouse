@@ -60,6 +60,8 @@ All five checks (`format:check`, `lint`, `typecheck`, `test`, `build`) must pass
 - Check the current Better Auth docs for any API you use; do not guess option names.
 - One server instance in `src/lib/auth.ts`, one client in `src/lib/auth-client.ts`.
 - Schema changes go through the Better Auth CLI / Drizzle migrations; commit the generated migration.
+  - Auth tables: `pnpm exec auth generate --config src/lib/auth.ts --output src/lib/db/schema/auth.ts --yes`, then `pnpm db:generate`. Never edit `schema/auth.ts` by hand.
+  - The CLI cannot load modules that import `server-only` (`auth.ts`, `env.ts`, `db/index.ts`). Remove those imports only for the CLI run and put them back before committing.
 - Read secrets only through `src/lib/env.ts` (once it exists). Never hard-code secrets, and never commit `.env*` files other than `.env.example`.
 - When a feature needs a new env var, add it to `.env.example` with a comment, and a placeholder in `.github/workflows/ci.yml` if the build needs it.
 
