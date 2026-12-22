@@ -30,8 +30,8 @@ export type AuthDb = PgDatabase<PgQueryResultHKT, typeof schema>;
  * Passwords are hashed with Better Auth's default (scrypt) and stored only on
  * the `credential` account row, never in plain text.
  *
- * Social providers (GitHub) are on only when their client id and secret are
- * both set in `env`; see `socialProvidersFrom`.
+ * Social providers (GitHub, Google) are on only when their client id and
+ * secret are both set in `env`; see `socialProvidersFrom`.
  *
  * The origin check (callback URLs must be relative or on a trusted origin,
  * and cookie-carrying requests must come from one) is pinned on. Better Auth
