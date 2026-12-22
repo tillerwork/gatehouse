@@ -1,0 +1,235 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_AUTH_REDIRECT,
+  NAME_MAX_LENGTH,
+  authErrorMessage,
+  callbackURLFromSearch,
+  hasErrors,
+  safeCallbackURL,
+  validateEmail,
+  validateNewPassword,
+  validateSignIn,
+  validateSignUp,
+} from "./auth-validation";
+import { passwordPolicy } from "./password-policy";
+
+const GOOD_PASSWORD = "correct horse battery staple";
+
+describe("validateEmail", () => {
+  it("accepts ordinary addresses, ignoring surrounding spaces", () => {
+    expect(validateEmail("person@example.com")).toBeUndefined();
+    expect(validateEmail("first.last+tag@sub.example.co.uk")).toBeUndefined();
+    expect(validateEmail("  person@example.com  ")).toBeUndefined();
+  });
+
+  it("asks for an address when empty or blank", () => {
+    expect(validateEmail("")).toBe("Enter your email address.");
+    expect(validateEmail("   ")).toBe("Enter your email address.");
+  });
+
+  it.each([
+    "person",
+    "person@",
+    "@example.com",
+    "person@example",
+    "per son@example.com",
+    "person@@example.com",
+  ])("rejects %j", (email) => {
+    expect(validateEmail(email)).toMatch(/valid email address/);
+  });
+});
+
+describe("validateNewPassword", () => {
+  it("accepts passwords inside the policy's length range", () => {
+    expect(
+      validateNewPassword("a".repeat(passwordPolicy.minLength)),
+    ).toBeUndefined();
+    expect(
+      validateNewPassword("a".repeat(passwordPolicy.maxLength)),
+    ).toBeUndefined();
+  });
+
+  it("rejects empty, too short and too long passwords", () => {
+    expect(validateNewPassword("")).toBe("Enter a password.");
+    expect(validateNewPassword("a".repeat(passwordPolicy.minLength - 1))).toBe(
+      `Use at least ${passwordPolicy.minLength} characters.`,
+    );
+    expect(validateNewPassword("a".repeat(passwordPolicy.maxLength + 1))).toBe(
+      `Use at most ${passwordPolicy.maxLength} characters.`,
+    );
+  });
+
+  it("does not trim: spaces count towards the length", () => {
+    expect(
+      validateNewPassword(" ".repeat(passwordPolicy.minLength)),
+    ).toBeUndefined();
+  });
+});
+
+describe("validateSignIn", () => {
+  it("passes valid input", () => {
+    expect(
+      validateSignIn({ email: "person@example.com", password: "x" }),
+    ).toEqual({});
+  });
+
+  it("reports each missing or bad field", () => {
+    expect(validateSignIn({ email: "", password: "" })).toEqual({
+      email: "Enter your email address.",
+      password: "Enter your password.",
+    });
+    expect(validateSignIn({ email: "nope", password: "x" })).toEqual({
+      email: expect.stringMatching(/valid email address/),
+    });
+  });
+
+  it("does not apply new-password length rules to existing passwords", () => {
+    expect(
+      validateSignIn({ email: "person@example.com", password: "short" }),
+    ).toEqual({});
+  });
+});
+
+describe("validateSignUp", () => {
+  const valid = {
+    name: "Ada Lovelace",
+    email: "ada@example.com",
+    password: GOOD_PASSWORD,
+    confirmPassword: GOOD_PASSWORD,
+  };
+
+  it("passes valid input", () => {
+    expect(validateSignUp(valid)).toEqual({});
+  });
+
+  it("requires every field", () => {
+    expect(
+      validateSignUp({
+        name: " ",
+        email: "",
+        password: "",
+        confirmPassword: "",
+      }),
+    ).toEqual({
+      name: "Enter your name.",
+      email: "Enter your email address.",
+      password: "Enter a password.",
+      confirmPassword: "Enter your password again.",
+    });
+  });
+
+  it("limits the name length", () => {
+    expect(
+      validateSignUp({ ...valid, name: "a".repeat(NAME_MAX_LENGTH + 1) }).name,
+    ).toBe(`Use at most ${NAME_MAX_LENGTH} characters.`);
+  });
+
+  it("enforces the password policy", () => {
+    expect(
+      validateSignUp({ ...valid, password: "short", confirmPassword: "short" })
+        .password,
+    ).toBe(`Use at least ${passwordPolicy.minLength} characters.`);
+  });
+
+  it("requires the confirmation to match exactly", () => {
+    expect(
+      validateSignUp({ ...valid, confirmPassword: `${GOOD_PASSWORD} ` }),
+    ).toEqual({ confirmPassword: "Passwords do not match." });
+  });
+});
+
+describe("hasErrors", () => {
+  it("is true only when some field has a message", () => {
+    expect(hasErrors({})).toBe(false);
+    expect(hasErrors({ email: undefined })).toBe(false);
+    expect(hasErrors({ email: "Enter your email address." })).toBe(true);
+  });
+});
+
+describe("safeCallbackURL", () => {
+  it("defaults to the dashboard", () => {
+    expect(DEFAULT_AUTH_REDIRECT).toBe("/dashboard");
+    expect(safeCallbackURL(null)).toBe("/dashboard");
+    expect(safeCallbackURL(undefined)).toBe("/dashboard");
+    expect(safeCallbackURL("")).toBe("/dashboard");
+  });
+
+  it("keeps same-origin relative paths with query and hash", () => {
+    expect(safeCallbackURL("/settings")).toBe("/settings");
+    expect(safeCallbackURL("/settings?tab=security#2fa")).toBe(
+      "/settings?tab=security#2fa",
+    );
+    expect(safeCallbackURL("/")).toBe("/");
+  });
+
+  it("normalizes dot segments without leaving the origin", () => {
+    expect(safeCallbackURL("/a/../settings")).toBe("/settings");
+  });
+
+  it.each([
+    "https://evil.example/phish",
+    "http://evil.example",
+    "//evil.example/path",
+    "///evil.example",
+    "/\\evil.example",
+    "\\\\evil.example",
+    "/%0a/evil.example",
+    "/\t/evil.example",
+    "/\n/evil.example",
+    "javascript:alert(1)",
+    "JAVASCRIPT:alert(1)",
+    "data:text/html,<script>alert(1)</script>",
+    "settings",
+    " /settings",
+    "mailto:person@example.com",
+  ])("rejects %j", (raw) => {
+    const result = safeCallbackURL(raw);
+    // Either the fallback, or (for encoded input) a path that stays on-site.
+    expect(result.startsWith("/")).toBe(true);
+    expect(result.startsWith("//")).toBe(false);
+    expect(new URL(result, "https://app.example").origin).toBe(
+      "https://app.example",
+    );
+    if (!raw.startsWith("/%")) expect(result).toBe("/dashboard");
+  });
+
+  it("uses a custom fallback", () => {
+    expect(safeCallbackURL("https://evil.example", "/")).toBe("/");
+  });
+});
+
+describe("callbackURLFromSearch", () => {
+  it("reads and sanitizes callbackURL from a query string", () => {
+    expect(callbackURLFromSearch("")).toBe("/dashboard");
+    expect(callbackURLFromSearch("?callbackURL=%2Fsettings")).toBe("/settings");
+    expect(
+      callbackURLFromSearch("?callbackURL=https%3A%2F%2Fevil.example"),
+    ).toBe("/dashboard");
+    expect(callbackURLFromSearch("?callbackURL=%2F%2Fevil.example")).toBe(
+      "/dashboard",
+    );
+  });
+});
+
+describe("authErrorMessage", () => {
+  it("shows the server's message", () => {
+    expect(
+      authErrorMessage({ message: "Invalid email or password", status: 401 }),
+    ).toBe("Invalid email or password");
+  });
+
+  it("explains rate limiting", () => {
+    expect(
+      authErrorMessage({ message: "Too many requests", status: 429 }),
+    ).toBe("Too many attempts. Wait a moment and try again.");
+  });
+
+  it("falls back to a generic message", () => {
+    expect(authErrorMessage(null)).toBe(
+      "Something went wrong. Please try again.",
+    );
+    expect(authErrorMessage({ message: "  ", status: 500 })).toBe(
+      "Something went wrong. Please try again.",
+    );
+  });
+});
