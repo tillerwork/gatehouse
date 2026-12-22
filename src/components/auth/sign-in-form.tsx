@@ -1,0 +1,100 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import {
+  FormError,
+  FormField,
+  focusFirstError,
+  submitButtonClass,
+} from "@/components/auth/form-field";
+import { authClient } from "@/lib/auth-client";
+import {
+  authErrorMessage,
+  callbackURLFromSearch,
+  hasErrors,
+  validateSignIn,
+  type FieldErrors,
+  type SignInValues,
+} from "@/lib/auth-validation";
+
+const FIELD_ORDER = ["email", "password"] as const;
+
+export function SignInForm() {
+  const router = useRouter();
+  const [errors, setErrors] = useState<FieldErrors<SignInValues>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const values: SignInValues = {
+      email: String(data.get("email") ?? ""),
+      password: String(data.get("password") ?? ""),
+    };
+
+    const fieldErrors = validateSignIn(values);
+    setErrors(fieldErrors);
+    setFormError(null);
+    if (hasErrors(fieldErrors)) {
+      focusFirstError(form, FIELD_ORDER, fieldErrors);
+      return;
+    }
+
+    setPending(true);
+    try {
+      // No `callbackURL` is sent: the client would then navigate with a full
+      // page load. We navigate ourselves, to an already-sanitized path.
+      const { error } = await authClient.signIn.email({
+        email: values.email.trim(),
+        password: values.password,
+      });
+      if (error) {
+        setFormError(authErrorMessage(error));
+        setPending(false);
+        return;
+      }
+      // Stay pending while the next page loads, so the form can't resubmit.
+      router.push(callbackURLFromSearch(window.location.search));
+    } catch {
+      setFormError(authErrorMessage(null));
+      setPending(false);
+    }
+  }
+
+  return (
+    <form
+      noValidate
+      onSubmit={handleSubmit}
+      aria-busy={pending}
+      className="flex flex-col gap-4"
+    >
+      <FormError message={formError} />
+      <FormField
+        id="sign-in-email"
+        name="email"
+        label="Email"
+        type="email"
+        autoComplete="email"
+        inputMode="email"
+        required
+        error={errors.email}
+      />
+      <FormField
+        id="sign-in-password"
+        name="password"
+        label="Password"
+        type="password"
+        autoComplete="current-password"
+        required
+        error={errors.password}
+      />
+      <button type="submit" disabled={pending} className={submitButtonClass}>
+        {pending ? "Signing in…" : "Sign in"}
+      </button>
+    </form>
+  );
+}
