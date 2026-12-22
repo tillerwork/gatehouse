@@ -1,0 +1,181 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  oauthErrorMessage,
+  SocialSignInButtons,
+} from "./social-sign-in-buttons";
+
+const navigation = vi.hoisted(() => ({ pathname: "/sign-in" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => navigation.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
+// The real client would call the network and leave the page; tests drive it.
+const signInSocial = vi.fn();
+vi.mock("@/lib/auth-client", () => ({
+  authClient: {
+    signIn: { social: (...args: unknown[]) => signInSocial(...args) },
+  },
+}));
+
+beforeEach(() => {
+  navigation.pathname = "/sign-in";
+  window.history.replaceState({}, "", "/sign-in");
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function setup() {
+  const user = userEvent.setup();
+  render(<SocialSignInButtons providers={["github"]} />);
+  return {
+    user,
+    github: screen.getByRole("button", { name: "Continue with GitHub" }),
+  };
+}
+
+describe("SocialSignInButtons", () => {
+  it("renders a button per provider, then an 'or' divider", () => {
+    setup();
+
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByRole("separator").textContent).toContain("or");
+  });
+
+  it("renders no provider buttons for an empty list", () => {
+    render(<SocialSignInButtons providers={[]} />);
+
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("starts GitHub sign-in with safe callback URLs", async () => {
+    signInSocial.mockResolvedValue({ data: { url: "x" }, error: null });
+    const { user, github } = setup();
+
+    await user.click(github);
+
+    expect(signInSocial).toHaveBeenCalledWith({
+      provider: "github",
+      callbackURL: "/dashboard",
+      errorCallbackURL: "/sign-in",
+    });
+  });
+
+  it("sends failures back to the page it was started from", async () => {
+    navigation.pathname = "/sign-up";
+    window.history.replaceState({}, "", "/sign-up");
+    signInSocial.mockResolvedValue({ data: { url: "x" }, error: null });
+    const { user, github } = setup();
+
+    await user.click(github);
+
+    expect(signInSocial).toHaveBeenCalledWith(
+      expect.objectContaining({ errorCallbackURL: "/sign-up" }),
+    );
+  });
+
+  it("passes on a safe relative callbackURL", async () => {
+    window.history.replaceState({}, "", "/sign-in?callbackURL=%2Fsettings");
+    signInSocial.mockResolvedValue({ data: { url: "x" }, error: null });
+    const { user, github } = setup();
+
+    await user.click(github);
+
+    expect(signInSocial).toHaveBeenCalledWith(
+      expect.objectContaining({ callbackURL: "/settings" }),
+    );
+  });
+
+  it.each(["https://evil.example/phish", "//evil.example", "/\\evil.example"])(
+    "replaces an unsafe callbackURL %j with the dashboard (open redirect)",
+    async (target) => {
+      window.history.replaceState(
+        {},
+        "",
+        `/sign-in?callbackURL=${encodeURIComponent(target)}`,
+      );
+      signInSocial.mockResolvedValue({ data: { url: "x" }, error: null });
+      const { user, github } = setup();
+
+      await user.click(github);
+
+      expect(signInSocial).toHaveBeenCalledWith(
+        expect.objectContaining({ callbackURL: "/dashboard" }),
+      );
+    },
+  );
+
+  it("disables the buttons while redirecting, so it can't start twice", async () => {
+    signInSocial.mockReturnValue(new Promise(() => {}));
+    const { user, github } = setup();
+
+    await user.click(github);
+
+    const busy = screen.getByRole("button", { name: "Redirecting to GitHub…" });
+    expect(busy).toHaveProperty("disabled", true);
+    await user.click(busy);
+    expect(signInSocial).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an API error and re-enables the button", async () => {
+    signInSocial.mockResolvedValue({
+      data: null,
+      error: { message: "Provider not found", status: 404 },
+    });
+    const { user, github } = setup();
+
+    await user.click(github);
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Provider not found",
+    );
+    expect(
+      screen.getByRole("button", { name: "Continue with GitHub" }),
+    ).toHaveProperty("disabled", false);
+  });
+
+  it("shows a generic error when the request throws", async () => {
+    signInSocial.mockRejectedValue(new TypeError("Failed to fetch"));
+    const { user, github } = setup();
+
+    await user.click(github);
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toBe(
+        "Something went wrong. Please try again.",
+      ),
+    );
+  });
+
+  it("shows a message when GitHub sends the user back with an error", () => {
+    window.history.replaceState({}, "", "/sign-in?error=access_denied");
+
+    setup();
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Sign-in was cancelled.",
+    );
+  });
+});
+
+describe("oauthErrorMessage", () => {
+  it("is null without an error code", () => {
+    expect(oauthErrorMessage(null)).toBeNull();
+    expect(oauthErrorMessage("")).toBeNull();
+  });
+
+  it("never echoes the code from the URL", () => {
+    const injected = "<b>Your account is locked, call 555-0100</b>";
+
+    expect(oauthErrorMessage(injected)).toBe(
+      "We couldn't sign you in with that account. Please try again.",
+    );
+    expect(oauthErrorMessage("state_mismatch")).not.toContain("state_mismatch");
+  });
+});
