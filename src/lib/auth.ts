@@ -6,6 +6,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { env } from "@/lib/env";
+import { passwordPolicy } from "@/lib/password-policy";
 import { siteConfig } from "@/lib/site";
 
 /**
@@ -23,6 +24,10 @@ export type AuthDb = PgDatabase<PgQueryResultHKT, typeof schema>;
  * The secret and base URL come only from the validated `env`, so a missing or
  * short `BETTER_AUTH_SECRET` fails at startup instead of falling back to
  * Better Auth's built-in development secret.
+ *
+ * Email/password accounts are on, with the lengths from `passwordPolicy`.
+ * Passwords are hashed with Better Auth's default (scrypt) and stored only on
+ * the `credential` account row, never in plain text.
  */
 export function authOptions(database: AuthDb) {
   return {
@@ -30,6 +35,11 @@ export function authOptions(database: AuthDb) {
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
     database: drizzleAdapter(database, { provider: "pg", schema }),
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: passwordPolicy.minLength,
+      maxPasswordLength: passwordPolicy.maxLength,
+    },
   } satisfies BetterAuthOptions;
 }
 
