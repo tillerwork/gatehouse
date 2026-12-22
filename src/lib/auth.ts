@@ -8,6 +8,7 @@ import * as schema from "@/lib/db/schema";
 import { env } from "@/lib/env";
 import { passwordPolicy } from "@/lib/password-policy";
 import { siteConfig } from "@/lib/site";
+import { socialProvidersFrom } from "@/lib/social-providers";
 
 /**
  * Any Drizzle Postgres database with the app schema: the app's `postgres`
@@ -28,6 +29,14 @@ export type AuthDb = PgDatabase<PgQueryResultHKT, typeof schema>;
  * Email/password accounts are on, with the lengths from `passwordPolicy`.
  * Passwords are hashed with Better Auth's default (scrypt) and stored only on
  * the `credential` account row, never in plain text.
+ *
+ * Social providers (GitHub) are on only when their client id and secret are
+ * both set in `env`; see `socialProvidersFrom`.
+ *
+ * The origin check (callback URLs must be relative or on a trusted origin,
+ * and cookie-carrying requests must come from one) is pinned on. Better Auth
+ * already enables it outside tests, but turns it off when NODE_ENV is "test";
+ * pinning it keeps a stray NODE_ENV from disabling it and lets tests prove it.
  */
 export function authOptions(database: AuthDb) {
   return {
@@ -39,6 +48,10 @@ export function authOptions(database: AuthDb) {
       enabled: true,
       minPasswordLength: passwordPolicy.minLength,
       maxPasswordLength: passwordPolicy.maxLength,
+    },
+    socialProviders: socialProvidersFrom(env),
+    advanced: {
+      disableOriginCheck: false,
     },
   } satisfies BetterAuthOptions;
 }
