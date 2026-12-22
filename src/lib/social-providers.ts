@@ -10,6 +10,7 @@ import type { Env } from "@/lib/env";
  */
 export const socialProviderLabels = {
   github: "GitHub",
+  google: "Google",
 } as const;
 
 export type SocialProvider = keyof typeof socialProviderLabels;
@@ -30,6 +31,12 @@ export function socialProvidersFrom(
     providers.github = {
       clientId: values.GITHUB_CLIENT_ID,
       clientSecret: values.GITHUB_CLIENT_SECRET,
+    };
+  }
+  if (values.GOOGLE_CLIENT_ID && values.GOOGLE_CLIENT_SECRET) {
+    providers.google = {
+      clientId: values.GOOGLE_CLIENT_ID,
+      clientSecret: values.GOOGLE_CLIENT_SECRET,
     };
   }
   return providers;

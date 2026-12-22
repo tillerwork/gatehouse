@@ -164,6 +164,78 @@ describe("SocialSignInButtons", () => {
   });
 });
 
+describe("SocialSignInButtons with GitHub and Google", () => {
+  function setupBoth() {
+    const user = userEvent.setup();
+    render(<SocialSignInButtons providers={["github", "google"]} />);
+    return {
+      user,
+      github: screen.getByRole("button", { name: "Continue with GitHub" }),
+      google: screen.getByRole("button", { name: "Continue with Google" }),
+    };
+  }
+
+  it("shows the Google button next to the GitHub one", () => {
+    setupBoth();
+
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Continue with GitHub",
+      "Continue with Google",
+    ]);
+  });
+
+  it("shows only the Google button when only Google is passed", () => {
+    render(<SocialSignInButtons providers={["google"]} />);
+
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Continue with Google",
+    ]);
+  });
+
+  it("starts Google sign-in with safe callback URLs", async () => {
+    signInSocial.mockResolvedValue({ data: { url: "x" }, error: null });
+    const { user, google } = setupBoth();
+
+    await user.click(google);
+
+    expect(signInSocial).toHaveBeenCalledWith({
+      provider: "google",
+      callbackURL: "/dashboard",
+      errorCallbackURL: "/sign-in",
+    });
+  });
+
+  it("replaces an unsafe callbackURL with the dashboard for Google too", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      `/sign-in?callbackURL=${encodeURIComponent("https://evil.example")}`,
+    );
+    signInSocial.mockResolvedValue({ data: { url: "x" }, error: null });
+    const { user, google } = setupBoth();
+
+    await user.click(google);
+
+    expect(signInSocial).toHaveBeenCalledWith(
+      expect.objectContaining({ callbackURL: "/dashboard" }),
+    );
+  });
+
+  it("disables both buttons while redirecting to Google", async () => {
+    signInSocial.mockReturnValue(new Promise(() => {}));
+    const { user, google } = setupBoth();
+
+    await user.click(google);
+
+    expect(
+      screen.getByRole("button", { name: "Redirecting to Google…" }),
+    ).toHaveProperty("disabled", true);
+    expect(
+      screen.getByRole("button", { name: "Continue with GitHub" }),
+    ).toHaveProperty("disabled", true);
+  });
+});
+
 describe("oauthErrorMessage", () => {
   it("is null without an error code", () => {
     expect(oauthErrorMessage(null)).toBeNull();
