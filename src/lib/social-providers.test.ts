@@ -18,6 +18,14 @@ const withGitHub: Env = {
   GITHUB_CLIENT_SECRET: "gh-secret",
 };
 
+const withGoogle: Env = {
+  ...baseEnv,
+  GOOGLE_CLIENT_ID: "google-id",
+  GOOGLE_CLIENT_SECRET: "google-secret",
+};
+
+const withBoth: Env = { ...withGitHub, ...withGoogle };
+
 describe("socialProvidersFrom", () => {
   it("configures no provider when no credentials are set", () => {
     expect(socialProvidersFrom(baseEnv)).toEqual({});
@@ -38,6 +46,31 @@ describe("socialProvidersFrom", () => {
       socialProvidersFrom({ ...baseEnv, GITHUB_CLIENT_SECRET: "gh-secret" }),
     ).toEqual({});
   });
+
+  it("configures Google from its client id and secret", () => {
+    expect(socialProvidersFrom(withGoogle)).toEqual({
+      google: { clientId: "google-id", clientSecret: "google-secret" },
+    });
+  });
+
+  it("leaves Google off when only one of its credentials is set", () => {
+    expect(
+      socialProvidersFrom({ ...baseEnv, GOOGLE_CLIENT_ID: "google-id" }),
+    ).toEqual({});
+    expect(
+      socialProvidersFrom({
+        ...baseEnv,
+        GOOGLE_CLIENT_SECRET: "google-secret",
+      }),
+    ).toEqual({});
+  });
+
+  it("configures both providers independently", () => {
+    expect(socialProvidersFrom(withBoth)).toEqual({
+      github: { clientId: "gh-id", clientSecret: "gh-secret" },
+      google: { clientId: "google-id", clientSecret: "google-secret" },
+    });
+  });
 });
 
 describe("enabledSocialProviders", () => {
@@ -49,7 +82,18 @@ describe("enabledSocialProviders", () => {
     expect(enabledSocialProviders(withGitHub)).toEqual(["github"]);
   });
 
+  it("lists Google alone when only Google is configured", () => {
+    expect(enabledSocialProviders(withGoogle)).toEqual(["google"]);
+  });
+
+  it("lists GitHub before Google when both are configured", () => {
+    expect(enabledSocialProviders(withBoth)).toEqual(["github", "google"]);
+  });
+
   it("has a button label for every provider", () => {
-    expect(socialProviderLabels).toEqual({ github: "GitHub" });
+    expect(socialProviderLabels).toEqual({
+      github: "GitHub",
+      google: "Google",
+    });
   });
 });
