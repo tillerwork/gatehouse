@@ -11,7 +11,7 @@ Each line is one GitHub issue and one pull request, done roughly in order. Tick 
 
 ## 2. Sign-in methods
 
-- [ ] Email/password sign-up and sign-in (server config + tests)
+- [x] Email/password sign-up and sign-in (server config + tests)
 - [ ] Sign-in and sign-up pages with validation and error states
 - [ ] GitHub OAuth provider and sign-in button
 - [ ] Google OAuth provider and sign-in button
