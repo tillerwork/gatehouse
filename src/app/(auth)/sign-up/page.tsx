@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { SignUpForm } from "@/components/auth/sign-up-form";
+import { SocialSignIn } from "@/components/auth/social-sign-in";
 import { siteConfig } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -18,6 +20,9 @@ export default function SignUpPage() {
           Sign up with your name, email and a password.
         </p>
       </div>
+      <Suspense fallback={null}>
+        <SocialSignIn />
+      </Suspense>
       <SignUpForm />
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
         Already have an account?{" "}

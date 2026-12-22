@@ -6,6 +6,10 @@ import SignUpPage, { metadata as signUpMetadata } from "./sign-up/page";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/auth-client", () => ({ authClient: {} }));
+// The social buttons read env on the server; they have their own tests.
+vi.mock("@/components/auth/social-sign-in", () => ({
+  SocialSignIn: () => <div data-testid="social-sign-in" />,
+}));
 
 afterEach(cleanup);
 
@@ -40,6 +44,26 @@ describe("sign-up page", () => {
     ).toBe("/sign-in");
     expect(signUpMetadata.title).toBe("Create an account · Gatehouse");
   });
+});
+
+describe("social sign-in", () => {
+  it.each([
+    ["sign in", SignInPage, "Sign in"],
+    ["sign up", SignUpPage, "Create account"],
+  ])(
+    "the %s page shows the social buttons above the form",
+    (_name, Page, submit) => {
+      render(<Page />);
+
+      const social = screen.getByTestId("social-sign-in");
+      const form = screen.getByRole("button", { name: submit }).closest("form");
+      expect(form).toBeTruthy();
+      expect(
+        social.compareDocumentPosition(form!) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    },
+  );
 });
 
 describe("form accessibility", () => {

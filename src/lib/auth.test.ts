@@ -121,6 +121,19 @@ describe("createAuth", () => {
   });
 });
 
+describe("origin check", () => {
+  it("stays on even though NODE_ENV is test", async () => {
+    // Better Auth skips callbackURL and origin validation when NODE_ENV is
+    // "test"; the app pins it on so it can't be switched off by accident.
+    expect(process.env.NODE_ENV).toBe("test");
+    const { createAuth } = await loadAuthModule();
+    const context = await createAuth(db).$context;
+
+    expect(context.skipOriginCheck).toBe(false);
+    expect(context.skipCSRFCheck).toBe(false);
+  });
+});
+
 describe("auth secret", () => {
   it("comes from BETTER_AUTH_SECRET via env", async () => {
     const { createAuth } = await loadAuthModule();
