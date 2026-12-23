@@ -21,6 +21,11 @@ export type SignUpValues = {
   confirmPassword: string;
 };
 
+export type ResetPasswordValues = {
+  password: string;
+  confirmPassword: string;
+};
+
 /** Field name to error message; a field with no entry is valid. */
 export type FieldErrors<T> = Partial<Record<keyof T, string>>;
 
@@ -87,6 +92,23 @@ export function validateSignUp(
   }
   return errors;
 }
+
+export function validateResetPassword(
+  values: ResetPasswordValues,
+): FieldErrors<ResetPasswordValues> {
+  const errors: FieldErrors<ResetPasswordValues> = {};
+  const password = validateNewPassword(values.password);
+  if (password) errors.password = password;
+  if (!values.confirmPassword) {
+    errors.confirmPassword = "Enter your new password again.";
+  } else if (values.confirmPassword !== values.password) {
+    errors.confirmPassword = "Passwords do not match.";
+  }
+  return errors;
+}
+
+/** Better Auth's error code for an unknown, used or expired reset token. */
+export const INVALID_TOKEN = "INVALID_TOKEN";
 
 export function hasErrors<T>(errors: FieldErrors<T>): boolean {
   return Object.values(errors).some(Boolean);

@@ -60,3 +60,55 @@ export function verificationEmail(input: VerificationEmailInput): MailMessage {
 
   return { to, subject, text, html };
 }
+
+export type PasswordResetEmailInput = {
+  to: string;
+  /** The user's display name; may be empty. Escaped in the HTML part. */
+  name: string;
+  /** The full reset link. */
+  url: string;
+  appName: string;
+  /** How long the link is valid, in seconds; shown in the message. */
+  expiresInSeconds: number;
+};
+
+/**
+ * The "reset your password" message, with a plain-text part and an HTML
+ * part. As in `verificationEmail`, the name and the link are escaped in the
+ * HTML. It tells the user that opening the link signs out every device, and
+ * that they can ignore the email if they did not ask for it.
+ */
+export function passwordResetEmail(
+  input: PasswordResetEmailInput,
+): MailMessage {
+  const { to, name, url, appName, expiresInSeconds } = input;
+  const greeting = name.trim() ? `Hi ${name.trim()},` : "Hi,";
+  const validFor = describeDuration(expiresInSeconds);
+  const subject = `Reset your ${appName} password`;
+  const ignore =
+    "If you did not ask for this, you can ignore this email; your password stays the same.";
+
+  const text = [
+    greeting,
+    "",
+    `Someone asked to reset the password for your ${appName} account. Choose a new password here:`,
+    "",
+    url,
+    "",
+    `The link works once, for ${validFor}. Setting a new password signs you out on every device.`,
+    "",
+    ignore,
+  ].join("\n");
+
+  const safeUrl = escapeHtml(url);
+  const html = [
+    `<p>${escapeHtml(greeting)}</p>`,
+    `<p>Someone asked to reset the password for your ${escapeHtml(appName)} account. Choose a new password here:</p>`,
+    `<p><a href="${safeUrl}">Reset password</a></p>`,
+    `<p>Or paste this link into your browser:<br>${safeUrl}</p>`,
+    `<p>The link works once, for ${validFor}. Setting a new password signs you out on every device.</p>`,
+    `<p>${ignore}</p>`,
+  ].join("\n");
+
+  return { to, subject, text, html };
+}

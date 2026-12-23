@@ -20,6 +20,7 @@ import {
   type SignInValues,
 } from "@/lib/auth-validation";
 import { VERIFY_EMAIL_PATH } from "@/lib/email-verification";
+import { FORGOT_PASSWORD_PATH } from "@/lib/password-reset";
 
 const FIELD_ORDER = ["email", "password"] as const;
 
@@ -110,6 +111,14 @@ export function SignInForm() {
         required
         error={errors.password}
       />
+      <p className="-mt-2 text-sm">
+        <Link
+          href={FORGOT_PASSWORD_PATH}
+          className="font-medium text-zinc-900 underline dark:text-zinc-100"
+        >
+          Forgot your password?
+        </Link>
+      </p>
       <button type="submit" disabled={pending} className={submitButtonClass}>
         {pending ? "Signing in…" : "Sign in"}
       </button>
