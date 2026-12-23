@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
@@ -13,10 +14,12 @@ import {
   authErrorMessage,
   callbackURLFromSearch,
   hasErrors,
+  isEmailNotVerified,
   validateSignIn,
   type FieldErrors,
   type SignInValues,
 } from "@/lib/auth-validation";
+import { VERIFY_EMAIL_PATH } from "@/lib/email-verification";
 
 const FIELD_ORDER = ["email", "password"] as const;
 
@@ -24,6 +27,7 @@ export function SignInForm() {
   const router = useRouter();
   const [errors, setErrors] = useState<FieldErrors<SignInValues>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [unverified, setUnverified] = useState(false);
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -39,6 +43,7 @@ export function SignInForm() {
     const fieldErrors = validateSignIn(values);
     setErrors(fieldErrors);
     setFormError(null);
+    setUnverified(false);
     if (hasErrors(fieldErrors)) {
       focusFirstError(form, FIELD_ORDER, fieldErrors);
       return;
@@ -54,6 +59,8 @@ export function SignInForm() {
       });
       if (error) {
         setFormError(authErrorMessage(error));
+        // Only sent after a correct password, so it reveals nothing new.
+        setUnverified(isEmailNotVerified(error));
         setPending(false);
         return;
       }
@@ -73,6 +80,17 @@ export function SignInForm() {
       className="flex flex-col gap-4"
     >
       <FormError message={formError} />
+      {unverified ? (
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          No email?{" "}
+          <Link
+            href={VERIFY_EMAIL_PATH}
+            className="font-medium text-zinc-900 underline dark:text-zinc-100"
+          >
+            Send a new verification link
+          </Link>
+        </p>
+      ) : null}
       <FormField
         id="sign-in-email"
         name="email"

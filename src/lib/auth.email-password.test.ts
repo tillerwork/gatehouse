@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { account, user } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
+import { createMemoryMailer } from "@/lib/mail/memory";
 import { passwordPolicy } from "@/lib/password-policy";
 
 // `server-only` throws outside a React Server environment; Vitest is not one.
@@ -18,6 +19,7 @@ const GOOD_PASSWORD = "correct horse battery staple";
 let db: TestDb;
 let auth: ReturnType<typeof createAuth>;
 let emailCounter = 0;
+const mailer = createMemoryMailer();
 
 /** A fresh address per test, so tests sharing the file's database don't clash. */
 function newEmail() {
@@ -29,6 +31,23 @@ function signUp(email: string, password: string = GOOD_PASSWORD) {
   return auth.api.signUpEmail({
     body: { name: "Test Person", email, password },
   });
+}
+
+/**
+ * Marks the address verified directly in the database. Sign-in requires a
+ * verified email; the verification flow itself is tested in
+ * `auth.email-verification.test.ts`.
+ */
+async function markVerified(email: string) {
+  await db
+    .update(user)
+    .set({ emailVerified: true })
+    .where(eq(user.email, email));
+}
+
+async function signUpVerified(email: string, password: string = GOOD_PASSWORD) {
+  await signUp(email, password);
+  await markVerified(email);
 }
 
 function signIn(email: string, password: string) {
@@ -51,7 +70,7 @@ async function userCount(email: string) {
 
 beforeAll(async () => {
   db = await createTestDb();
-  auth = createAuth(db);
+  auth = createAuth(db, { mailer });
 });
 
 afterAll(async () => {
@@ -73,13 +92,17 @@ describe("email and password config", () => {
 });
 
 describe("sign-up", () => {
-  it("creates the user and a session", async () => {
+  it("creates the user, unverified and without a session", async () => {
     const email = newEmail();
 
     const result = await signUp(email);
 
-    expect(result.token).toEqual(expect.any(String));
-    expect(result.user).toMatchObject({ email, name: "Test Person" });
+    expect(result.token).toBeNull();
+    expect(result.user).toMatchObject({
+      email,
+      name: "Test Person",
+      emailVerified: false,
+    });
     expect(await userCount(email)).toBe(1);
   });
 
@@ -113,25 +136,44 @@ describe("sign-up", () => {
     expect(a?.password).not.toBe(b?.password);
   });
 
-  it("rejects an email that is already registered", async () => {
+  it("does not create a second account for a registered email", async () => {
     const email = newEmail();
     await signUp(email);
 
-    await expect(signUp(email, "another long password")).rejects.toMatchObject({
-      statusCode: 422,
-      body: { code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" },
-    });
+    const again = await signUp(email, "another long password");
+
+    expect(again.token).toBeNull();
     expect(await userCount(email)).toBe(1);
+    const stored = await credentialAccountFor(email);
+    const { password } = await auth.$context;
+    await expect(
+      password.verify({ hash: stored!.password!, password: GOOD_PASSWORD }),
+    ).resolves.toBe(true);
+  });
+
+  it("answers a duplicate sign-up like a new one, so it reveals no accounts", async () => {
+    const taken = newEmail();
+    await signUp(taken);
+
+    const duplicate = await signUp(taken);
+    const fresh = await signUp(newEmail());
+
+    expect(Object.keys(duplicate).sort()).toEqual(Object.keys(fresh).sort());
+    expect(Object.keys(duplicate.user).sort()).toEqual(
+      Object.keys(fresh.user).sort(),
+    );
+    expect(duplicate.token).toBe(fresh.token);
+    expect(duplicate.user.emailVerified).toBe(false);
   });
 
   it("treats the email case-insensitively when checking for duplicates", async () => {
     const email = newEmail();
     await signUp(email);
 
-    await expect(signUp(email.toUpperCase())).rejects.toMatchObject({
-      statusCode: 422,
-    });
+    await signUp(email.toUpperCase());
+
     expect(await userCount(email)).toBe(1);
+    expect(await userCount(email.toUpperCase())).toBe(0);
   });
 
   it("rejects a password shorter than 12 characters", async () => {
@@ -176,7 +218,7 @@ describe("sign-up", () => {
 describe("sign-in", () => {
   it("signs in with the right password", async () => {
     const email = newEmail();
-    await signUp(email);
+    await signUpVerified(email);
 
     const result = await signIn(email, GOOD_PASSWORD);
 
@@ -186,7 +228,7 @@ describe("sign-in", () => {
 
   it("returns a session that getSession accepts", async () => {
     const email = newEmail();
-    await signUp(email);
+    await signUpVerified(email);
 
     const { headers } = await auth.api.signInEmail({
       body: { email, password: GOOD_PASSWORD },
@@ -202,7 +244,7 @@ describe("sign-in", () => {
 
   it("rejects a wrong password", async () => {
     const email = newEmail();
-    await signUp(email);
+    await signUpVerified(email);
 
     await expect(signIn(email, "not the right password")).rejects.toMatchObject(
       {
@@ -214,7 +256,7 @@ describe("sign-in", () => {
 
   it("rejects a password over 128 characters before checking it", async () => {
     const email = newEmail();
-    await signUp(email);
+    await signUpVerified(email);
 
     await expect(
       signIn(email, "e".repeat(passwordPolicy.maxLength + 1)),
@@ -226,7 +268,7 @@ describe("sign-in", () => {
 
   it("gives an unknown email the same error as a wrong password", async () => {
     const registered = newEmail();
-    await signUp(registered);
+    await signUpVerified(registered);
 
     const wrongPassword = await signIn(registered, "not the right password")
       .then(() => undefined)

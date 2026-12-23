@@ -107,6 +107,49 @@ describe("SignInForm", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  it("explains an unverified email and links to a new verification link", async () => {
+    signInEmail.mockResolvedValue({
+      data: null,
+      error: {
+        message: "Email not verified",
+        status: 403,
+        code: "EMAIL_NOT_VERIFIED",
+      },
+    });
+    const { user, email, password, submit } = setup();
+
+    await user.type(email, "person@example.com");
+    await user.type(password, "secret password");
+    await user.click(submit);
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Verify your email address before signing in. Check your inbox for the link.",
+    );
+    expect(
+      screen
+        .getByRole("link", { name: "Send a new verification link" })
+        .getAttribute("href"),
+    ).toBe("/verify-email");
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("shows no verification link for other errors", async () => {
+    signInEmail.mockResolvedValue({
+      data: null,
+      error: { message: "Invalid email or password", status: 401 },
+    });
+    const { user, email, password, submit } = setup();
+
+    await user.type(email, "person@example.com");
+    await user.type(password, "wrong password");
+    await user.click(submit);
+
+    await screen.findByText("Invalid email or password");
+    expect(
+      screen.queryByRole("link", { name: "Send a new verification link" }),
+    ).toBeNull();
+  });
+
   it("shows a generic error when the request throws", async () => {
     signInEmail.mockRejectedValue(new TypeError("Failed to fetch"));
     const { user, email, password, submit } = setup();

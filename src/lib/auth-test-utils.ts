@@ -1,6 +1,6 @@
 import { betterAuth, type User } from "better-auth";
 import { testUtils } from "better-auth/plugins";
-import { type AuthDb, authOptions } from "@/lib/auth";
+import { type AuthDb, type AuthDeps, authOptions } from "@/lib/auth";
 
 /**
  * Test-only. Never import this from app code.
@@ -11,9 +11,9 @@ import { type AuthDb, authOptions } from "@/lib/auth";
  * database are shared, a session cookie made here is accepted by the app's
  * `auth` instance. Kept separate so `testUtils` never reaches production.
  */
-export function createTestAuth(database: AuthDb) {
+export function createTestAuth(database: AuthDb, deps: AuthDeps = {}) {
   return betterAuth({
-    ...authOptions(database),
+    ...authOptions(database, deps),
     plugins: [testUtils()],
   });
 }
