@@ -9,6 +9,7 @@ import {
   safeCallbackURL,
   validateEmail,
   validateNewPassword,
+  validateResetPassword,
   validateSignIn,
   validateSignUp,
 } from "./auth-validation";
@@ -259,5 +260,34 @@ describe("isEmailNotVerified", () => {
       false,
     );
     expect(isEmailNotVerified(null)).toBe(false);
+  });
+});
+
+describe("validateResetPassword", () => {
+  const good = "a long enough password";
+
+  it("accepts a valid password typed twice", () => {
+    expect(
+      validateResetPassword({ password: good, confirmPassword: good }),
+    ).toEqual({});
+  });
+
+  it("applies the new-password length rules", () => {
+    expect(
+      validateResetPassword({ password: "short", confirmPassword: "short" })
+        .password,
+    ).toBe(`Use at least ${passwordPolicy.minLength} characters.`);
+    expect(
+      validateResetPassword({ password: "", confirmPassword: "" }),
+    ).toEqual({
+      password: "Enter a password.",
+      confirmPassword: "Enter your new password again.",
+    });
+  });
+
+  it("requires the confirmation to match", () => {
+    expect(
+      validateResetPassword({ password: good, confirmPassword: `${good}!` }),
+    ).toEqual({ confirmPassword: "Passwords do not match." });
   });
 });
