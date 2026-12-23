@@ -10,6 +10,7 @@ const baseEnv: Env = {
   BETTER_AUTH_URL: "http://localhost:3000",
   BETTER_AUTH_SECRET: "a".repeat(32),
   DATABASE_URL: "postgres://postgres:postgres@localhost:5432/gatehouse",
+  MAIL_PROVIDER: "console",
 };
 
 const withGitHub: Env = {
