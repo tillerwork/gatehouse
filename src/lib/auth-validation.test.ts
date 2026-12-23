@@ -5,6 +5,7 @@ import {
   authErrorMessage,
   callbackURLFromSearch,
   hasErrors,
+  isEmailNotVerified,
   safeCallbackURL,
   validateEmail,
   validateNewPassword,
@@ -224,6 +225,18 @@ describe("authErrorMessage", () => {
     ).toBe("Too many attempts. Wait a moment and try again.");
   });
 
+  it("explains an unverified email instead of Better Auth's terse message", () => {
+    expect(
+      authErrorMessage({
+        message: "Email not verified",
+        status: 403,
+        code: "EMAIL_NOT_VERIFIED",
+      }),
+    ).toBe(
+      "Verify your email address before signing in. Check your inbox for the link.",
+    );
+  });
+
   it("falls back to a generic message", () => {
     expect(authErrorMessage(null)).toBe(
       "Something went wrong. Please try again.",
@@ -231,5 +244,20 @@ describe("authErrorMessage", () => {
     expect(authErrorMessage({ message: "  ", status: 500 })).toBe(
       "Something went wrong. Please try again.",
     );
+  });
+});
+
+describe("isEmailNotVerified", () => {
+  it("matches only Better Auth's EMAIL_NOT_VERIFIED code", () => {
+    expect(
+      isEmailNotVerified({ code: "EMAIL_NOT_VERIFIED", status: 403 }),
+    ).toBe(true);
+    expect(isEmailNotVerified({ status: 403, message: "Forbidden" })).toBe(
+      false,
+    );
+    expect(isEmailNotVerified({ code: "INVALID_EMAIL_OR_PASSWORD" })).toBe(
+      false,
+    );
+    expect(isEmailNotVerified(null)).toBe(false);
   });
 });

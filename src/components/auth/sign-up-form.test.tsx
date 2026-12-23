@@ -154,8 +154,11 @@ describe("SignUpForm", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("sends trimmed name and email and redirects to the dashboard", async () => {
-    signUpEmail.mockResolvedValue({ data: { user: {} }, error: null });
+  it("sends trimmed name and email and goes to the verify-email page", async () => {
+    signUpEmail.mockResolvedValue({
+      data: { token: null, user: {} },
+      error: null,
+    });
     const { fill, submit } = setup();
 
     await fill({
@@ -165,7 +168,7 @@ describe("SignUpForm", () => {
     });
     await submit();
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/verify-email"));
     expect(signUpEmail).toHaveBeenCalledWith({
       name: "Ada Lovelace",
       email: "ada@example.com",
@@ -173,8 +176,26 @@ describe("SignUpForm", () => {
     });
   });
 
-  it("redirects to a safe callbackURL and ignores an unsafe one", async () => {
-    signUpEmail.mockResolvedValue({ data: { user: {} }, error: null });
+  it("goes to the verify-email page even with a callbackURL", async () => {
+    signUpEmail.mockResolvedValue({
+      data: { token: null, user: {} },
+      error: null,
+    });
+
+    window.history.replaceState({}, "", "/sign-up?callbackURL=%2Fsettings");
+    const { fill, submit } = setup();
+    await fill(validInput);
+    await submit();
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/verify-email"));
+  });
+
+  it("with a session, redirects to a safe callbackURL and ignores an unsafe one", async () => {
+    // Only reachable if email verification is ever turned off.
+    signUpEmail.mockResolvedValue({
+      data: { token: "session-token", user: {} },
+      error: null,
+    });
 
     window.history.replaceState({}, "", "/sign-up?callbackURL=%2Fsettings");
     const first = setup();
@@ -195,7 +216,10 @@ describe("SignUpForm", () => {
   });
 
   it("can be completed with the keyboard only", async () => {
-    signUpEmail.mockResolvedValue({ data: { user: {} }, error: null });
+    signUpEmail.mockResolvedValue({
+      data: { token: null, user: {} },
+      error: null,
+    });
     const { user, fields } = setup();
 
     for (const [key, value] of Object.entries(validInput)) {
@@ -205,6 +229,6 @@ describe("SignUpForm", () => {
     }
     await user.keyboard("{Enter}");
 
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/verify-email"));
   });
 });

@@ -3,8 +3,14 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SignInPage, { metadata as signInMetadata } from "./sign-in/page";
 import SignUpPage, { metadata as signUpMetadata } from "./sign-up/page";
+import VerifyEmailPage, {
+  metadata as verifyEmailMetadata,
+} from "./verify-email/page";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/lib/auth-client", () => ({ authClient: {} }));
 // The social buttons read env on the server; they have their own tests.
 vi.mock("@/components/auth/social-sign-in", () => ({
@@ -46,6 +52,20 @@ describe("sign-up page", () => {
   });
 });
 
+describe("verify-email page", () => {
+  it("tells a new user to check their inbox and offers a new link", async () => {
+    render(<VerifyEmailPage />);
+
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe(
+      "Check your inbox",
+    );
+    expect(
+      screen.getByRole("button", { name: "Send a new link" }),
+    ).toBeTruthy();
+    expect(verifyEmailMetadata.title).toBe("Verify your email · Gatehouse");
+  });
+});
+
 describe("social sign-in", () => {
   it.each([
     ["sign in", SignInPage, "Sign in"],
@@ -70,8 +90,10 @@ describe("form accessibility", () => {
   it.each([
     ["sign in", SignInPage],
     ["sign up", SignUpPage],
-  ])("every input on the %s page has a label", (_name, Page) => {
+    ["verify email", VerifyEmailPage],
+  ])("every input on the %s page has a label", async (_name, Page) => {
     const { container } = render(<Page />);
+    await screen.findAllByRole("button");
 
     const inputs = container.querySelectorAll("input");
     expect(inputs.length).toBeGreaterThan(0);
