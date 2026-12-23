@@ -16,7 +16,7 @@ Each line is one GitHub issue and one pull request, done roughly in order. Tick 
 - [x] GitHub OAuth provider and sign-in button
 - [x] Google OAuth provider and sign-in button
 - [x] Sign-out and user menu in the header
-- [ ] Pluggable mailer (console in dev, captured in tests)
+- [x] Pluggable mailer (console in dev, captured in tests)
 - [ ] Email verification flow
 - [ ] Password reset flow
 
