@@ -126,6 +126,22 @@ export function callbackURLFromSearch(search: string): string {
   return safeCallbackURL(new URLSearchParams(search).get("callbackURL"));
 }
 
+/** Better Auth's error code for signing in before verifying the email. */
+export const EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
+
+type AuthClientError = {
+  message?: string | null;
+  status?: number;
+  code?: string | null;
+};
+
+/** True when sign-in failed only because the email is not verified yet. */
+export function isEmailNotVerified(
+  error: AuthClientError | null | undefined,
+): boolean {
+  return error?.code === EMAIL_NOT_VERIFIED;
+}
+
 /**
  * Turns an error from the auth client into a message for the form. Better
  * Auth's messages are written for end users ("Invalid email or password"),
@@ -133,10 +149,13 @@ export function callbackURLFromSearch(search: string): string {
  * gets a generic fallback.
  */
 export function authErrorMessage(
-  error: { message?: string | null; status?: number } | null | undefined,
+  error: AuthClientError | null | undefined,
 ): string {
   if (error?.status === 429) {
     return "Too many attempts. Wait a moment and try again.";
+  }
+  if (isEmailNotVerified(error)) {
+    return "Verify your email address before signing in. Check your inbox for the link.";
   }
   const message = error?.message?.trim();
   return message || "Something went wrong. Please try again.";

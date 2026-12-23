@@ -5,7 +5,13 @@ import { nextCookies } from "better-auth/next-js";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {
+  VERIFICATION_TOKEN_TTL_SECONDS,
+  withVerifyEmailCallback,
+} from "@/lib/email-verification";
 import { env } from "@/lib/env";
+import { mailer as appMailer, type Mailer } from "@/lib/mail";
+import { verificationEmail } from "@/lib/mail/templates";
 import { passwordPolicy } from "@/lib/password-policy";
 import { siteConfig } from "@/lib/site";
 import { socialProvidersFrom } from "@/lib/social-providers";
@@ -15,6 +21,12 @@ import { socialProvidersFrom } from "@/lib/social-providers";
  * client in production, or a PGlite database from `createTestDb()` in tests.
  */
 export type AuthDb = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+/** What an auth instance needs besides its database. Tests pass a memory mailer. */
+export type AuthDeps = {
+  /** Sends verification (and later reset) emails. Defaults to the app's mailer. */
+  mailer?: Mailer;
+};
 
 /**
  * The options every Better Auth instance in this repo shares, minus plugins.
@@ -30,6 +42,21 @@ export type AuthDb = PgDatabase<PgQueryResultHKT, typeof schema>;
  * Passwords are hashed with Better Auth's default (scrypt) and stored only on
  * the `credential` account row, never in plain text.
  *
+ * Email/password users must verify their address before they can sign in
+ * (`requireEmailVerification`). Sign-up sends the verification email through
+ * `mailer`; sign-up then returns no session, and sign-in answers 403
+ * `EMAIL_NOT_VERIFIED` until the link is opened. With verification required,
+ * Better Auth also answers a sign-up for an existing email with the same
+ * response as a new one, so sign-up does not reveal who has an account. The
+ * link is valid for `VERIFICATION_TOKEN_TTL_SECONDS` and always returns the
+ * user to `/verify-email` (see `withVerifyEmailCallback`).
+ *
+ * The send is not awaited, as Better Auth's docs advise: awaiting a slow
+ * provider would make sign-up for a new email measurably slower than for an
+ * existing one. Failures are logged without the message body (it holds the
+ * token). On serverless hosts that stop work after the response, pass the
+ * platform's `waitUntil` as `advanced.backgroundTasks.handler`.
+ *
  * Social providers (GitHub, Google) are on only when their client id and
  * secret are both set in `env`; see `socialProvidersFrom`.
  *
@@ -38,7 +65,8 @@ export type AuthDb = PgDatabase<PgQueryResultHKT, typeof schema>;
  * already enables it outside tests, but turns it off when NODE_ENV is "test";
  * pinning it keeps a stray NODE_ENV from disabling it and lets tests prove it.
  */
-export function authOptions(database: AuthDb) {
+export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
+  const mailer = deps.mailer ?? appMailer;
   return {
     appName: siteConfig.name,
     baseURL: env.BETTER_AUTH_URL,
@@ -48,6 +76,26 @@ export function authOptions(database: AuthDb) {
       enabled: true,
       minPasswordLength: passwordPolicy.minLength,
       maxPasswordLength: passwordPolicy.maxLength,
+      requireEmailVerification: true,
+    },
+    emailVerification: {
+      sendOnSignUp: true,
+      expiresIn: VERIFICATION_TOKEN_TTL_SECONDS,
+      async sendVerificationEmail({ user, url }) {
+        const message = verificationEmail({
+          to: user.email,
+          name: user.name,
+          url: withVerifyEmailCallback(url),
+          appName: siteConfig.name,
+          expiresInSeconds: VERIFICATION_TOKEN_TTL_SECONDS,
+        });
+        void mailer.send(message).catch((error: unknown) => {
+          console.error(
+            `[auth] failed to send the verification email to user ${user.id}:`,
+            error instanceof Error ? error.message : error,
+          );
+        });
+      },
     },
     socialProviders: socialProvidersFrom(env),
     advanced: {
@@ -60,9 +108,9 @@ export function authOptions(database: AuthDb) {
  * Builds a Better Auth instance on top of the given database. The app uses
  * the single `auth` instance below; tests call this with a PGlite database.
  */
-export function createAuth(database: AuthDb) {
+export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
   return betterAuth({
-    ...authOptions(database),
+    ...authOptions(database, deps),
     // Lets server actions set auth cookies; must stay the last plugin.
     plugins: [nextCookies()],
   });

@@ -9,6 +9,7 @@ import {
   submitButtonClass,
 } from "@/components/auth/form-field";
 import { authClient } from "@/lib/auth-client";
+import { VERIFY_EMAIL_PATH } from "@/lib/email-verification";
 import {
   authErrorMessage,
   callbackURLFromSearch,
@@ -49,7 +50,7 @@ export function SignUpForm() {
 
     setPending(true);
     try {
-      const { error } = await authClient.signUp.email({
+      const { data, error } = await authClient.signUp.email({
         name: values.name.trim(),
         email: values.email.trim(),
         password: values.password,
@@ -59,9 +60,14 @@ export function SignUpForm() {
         setPending(false);
         return;
       }
-      // Better Auth signs the new user in (autoSignIn defaults to true).
-      // Stay pending while the next page loads, so the form can't resubmit.
-      router.push(callbackURLFromSearch(window.location.search));
+      // Email verification is required, so sign-up returns no session token
+      // and the user first has to open the emailed link. Stay pending while
+      // the next page loads, so the form can't resubmit.
+      router.push(
+        data?.token
+          ? callbackURLFromSearch(window.location.search)
+          : VERIFY_EMAIL_PATH,
+      );
     } catch {
       setFormError(authErrorMessage(null));
       setPending(false);
