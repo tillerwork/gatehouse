@@ -18,7 +18,7 @@ Each line is one GitHub issue and one pull request, done roughly in order. Tick 
 - [x] Sign-out and user menu in the header
 - [x] Pluggable mailer (console in dev, captured in tests)
 - [x] Email verification flow
-- [ ] Password reset flow
+- [x] Password reset flow
 
 ## 3. Protecting the app
 

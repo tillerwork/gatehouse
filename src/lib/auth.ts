@@ -10,9 +10,13 @@ import {
   withVerifyEmailCallback,
 } from "@/lib/email-verification";
 import { env } from "@/lib/env";
-import { mailer as appMailer, type Mailer } from "@/lib/mail";
-import { verificationEmail } from "@/lib/mail/templates";
+import { mailer as appMailer, type Mailer, type MailMessage } from "@/lib/mail";
+import { passwordResetEmail, verificationEmail } from "@/lib/mail/templates";
 import { passwordPolicy } from "@/lib/password-policy";
+import {
+  RESET_PASSWORD_TOKEN_TTL_SECONDS,
+  withResetPasswordCallback,
+} from "@/lib/password-reset";
 import { siteConfig } from "@/lib/site";
 import { socialProvidersFrom } from "@/lib/social-providers";
 
@@ -24,7 +28,7 @@ export type AuthDb = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /** What an auth instance needs besides its database. Tests pass a memory mailer. */
 export type AuthDeps = {
-  /** Sends verification (and later reset) emails. Defaults to the app's mailer. */
+  /** Sends verification and password reset emails. Defaults to the app's mailer. */
   mailer?: Mailer;
 };
 
@@ -51,11 +55,21 @@ export type AuthDeps = {
  * link is valid for `VERIFICATION_TOKEN_TTL_SECONDS` and always returns the
  * user to `/verify-email` (see `withVerifyEmailCallback`).
  *
- * The send is not awaited, as Better Auth's docs advise: awaiting a slow
- * provider would make sign-up for a new email measurably slower than for an
- * existing one. Failures are logged without the message body (it holds the
- * token). On serverless hosts that stop work after the response, pass the
- * platform's `waitUntil` as `advanced.backgroundTasks.handler`.
+ * Password reset: `requestPasswordReset` answers the same for every email
+ * and emails a link only when the account exists. The link is valid for
+ * `RESET_PASSWORD_TOKEN_TTL_SECONDS`, always lands on `/reset-password` (see
+ * `withResetPasswordCallback`) and works once: Better Auth deletes the token
+ * as it saves the new password. `revokeSessionsOnPasswordReset` then signs
+ * the user out everywhere, so a reset locks out whoever had the old password.
+ * A user who only had OAuth gets a password this way, which is safe because
+ * only the inbox owner can open the link.
+ *
+ * Emails are not awaited, as Better Auth's docs advise: awaiting a slow
+ * provider would make a request for a real account measurably slower than
+ * for an unknown or duplicate one. Failures are logged without the message
+ * body (it holds the token). On serverless hosts that stop work after the
+ * response, pass the platform's `waitUntil` as
+ * `advanced.backgroundTasks.handler`.
  *
  * Social providers (GitHub, Google) are on only when their client id and
  * secret are both set in `env`; see `socialProvidersFrom`.
@@ -67,6 +81,21 @@ export type AuthDeps = {
  */
 export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
   const mailer = deps.mailer ?? appMailer;
+
+  /** Sends without awaiting; logs only the kind of email and the user id. */
+  function sendInBackground(
+    message: MailMessage,
+    kind: string,
+    userId: string,
+  ) {
+    void mailer.send(message).catch((error: unknown) => {
+      console.error(
+        `[auth] failed to send the ${kind} email to user ${userId}:`,
+        error instanceof Error ? error.message : error,
+      );
+    });
+  }
+
   return {
     appName: siteConfig.name,
     baseURL: env.BETTER_AUTH_URL,
@@ -77,6 +106,18 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
       minPasswordLength: passwordPolicy.minLength,
       maxPasswordLength: passwordPolicy.maxLength,
       requireEmailVerification: true,
+      resetPasswordTokenExpiresIn: RESET_PASSWORD_TOKEN_TTL_SECONDS,
+      revokeSessionsOnPasswordReset: true,
+      async sendResetPassword({ user, url }) {
+        const message = passwordResetEmail({
+          to: user.email,
+          name: user.name,
+          url: withResetPasswordCallback(url),
+          appName: siteConfig.name,
+          expiresInSeconds: RESET_PASSWORD_TOKEN_TTL_SECONDS,
+        });
+        sendInBackground(message, "password reset", user.id);
+      },
     },
     emailVerification: {
       sendOnSignUp: true,
@@ -89,12 +130,7 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
           appName: siteConfig.name,
           expiresInSeconds: VERIFICATION_TOKEN_TTL_SECONDS,
         });
-        void mailer.send(message).catch((error: unknown) => {
-          console.error(
-            `[auth] failed to send the verification email to user ${user.id}:`,
-            error instanceof Error ? error.message : error,
-          );
-        });
+        sendInBackground(message, "verification", user.id);
       },
     },
     socialProviders: socialProvidersFrom(env),
