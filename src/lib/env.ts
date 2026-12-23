@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { mailProviders } from "@/lib/mail/types";
 
 /**
  * The single, validated source of environment variables for server code.
@@ -36,6 +37,11 @@ export const envSchema = z
     GITHUB_CLIENT_SECRET: z.string().optional(),
     GOOGLE_CLIENT_ID: z.string().optional(),
     GOOGLE_CLIENT_SECRET: z.string().optional(),
+    MAIL_PROVIDER: z
+      .enum(mailProviders, {
+        error: `must be one of: ${mailProviders.join(", ")}`,
+      })
+      .default("console"),
   })
   .superRefine((values, ctx) => {
     for (const [name, keys] of Object.entries(oauthProviders)) {

@@ -36,6 +36,7 @@ beforeEach(() => {
     GITHUB_CLIENT_SECRET: undefined,
     GOOGLE_CLIENT_ID: undefined,
     GOOGLE_CLIENT_SECRET: undefined,
+    MAIL_PROVIDER: undefined,
   });
 });
 
@@ -122,6 +123,28 @@ describe("parseEnv", () => {
     ).toEqual([
       "GOOGLE_CLIENT_ID: is required because GOOGLE_CLIENT_SECRET is set (google OAuth needs both, or neither)",
     ]);
+  });
+
+  it("defaults MAIL_PROVIDER to console", async () => {
+    const { parseEnv } = await loadEnvModule();
+    expect(parseEnv(validEnv).MAIL_PROVIDER).toBe("console");
+    expect(parseEnv({ ...validEnv, MAIL_PROVIDER: " " }).MAIL_PROVIDER).toBe(
+      "console",
+    );
+  });
+
+  it("accepts the memory mail provider", async () => {
+    const { parseEnv } = await loadEnvModule();
+    expect(
+      parseEnv({ ...validEnv, MAIL_PROVIDER: "memory" }).MAIL_PROVIDER,
+    ).toBe("memory");
+  });
+
+  it("fails on an unknown MAIL_PROVIDER", async () => {
+    const { parseEnv } = await loadEnvModule();
+    expect(
+      problemsOf(() => parseEnv({ ...validEnv, MAIL_PROVIDER: "smtp" })),
+    ).toEqual(["MAIL_PROVIDER: must be one of: console, memory"]);
   });
 
   it("lists every problem in one readable message", async () => {
