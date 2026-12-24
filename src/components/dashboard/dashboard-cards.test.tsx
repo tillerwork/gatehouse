@@ -108,11 +108,11 @@ describe("SignInMethodsCard", () => {
     expect(screen.getByText("Not linked")).toBeTruthy();
   });
 
-  it("links to settings", () => {
+  it("links to the sign-in methods settings page", () => {
     render(<SignInMethodsCard summary={summarizeSignInMethods([], [])} />);
 
     expect(
       screen.getByRole("link", { name: "settings" }).getAttribute("href"),
-    ).toBe("/settings");
+    ).toBe("/settings/accounts");
   });
 });

@@ -53,7 +53,7 @@ export function SignInMethodsCard({
       </ul>
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
         Manage sign-in methods in{" "}
-        <Link href="/settings" className={linkClass}>
+        <Link href="/settings/accounts" className={linkClass}>
           settings
         </Link>
         .
