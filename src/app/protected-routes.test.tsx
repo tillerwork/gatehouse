@@ -7,7 +7,10 @@ import {
 } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { session as sessionTable } from "@/lib/db/schema";
+import {
+  account as accountTable,
+  session as sessionTable,
+} from "@/lib/db/schema";
 import type { TestDb } from "@/lib/db/test-utils";
 
 // The protected layouts and pages run the real `requireSession()` against a
@@ -172,6 +175,53 @@ describe("page content", () => {
 
     expect(html).toContain("Dashboard");
     expect(html).toContain("Signed in as Ada Lovelace.");
+  });
+
+  it("the dashboard shows the profile and linked sign-in methods", async () => {
+    const email = `ada-${crypto.randomUUID()}@example.test`;
+    const login = await createTestSession(database(), {
+      name: "Ada Lovelace",
+      email,
+      emailVerified: true,
+    });
+    await database().insert(accountTable).values({
+      id: crypto.randomUUID(),
+      accountId: login.user.id,
+      providerId: "credential",
+      userId: login.user.id,
+      password: "hashed-password-value",
+      updatedAt: new Date(),
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await DashboardPage());
+
+    expect(html).toContain(email);
+    expect(html).toContain(">Verified<");
+    expect(html).toContain(">AL<");
+    expect(html).toMatch(
+      /data-provider="credential"[^>]*>.*?Email and password.*?>Linked</,
+    );
+    expect(html).toContain("1 of 1 linked.");
+    expect(html).toContain('href="/settings"');
+    expect(html).not.toContain("hashed-password-value");
+  });
+
+  it("the dashboard has empty states for a bare account", async () => {
+    const login = await createTestSession(database(), {
+      name: "",
+      email: `bare-${crypto.randomUUID()}@example.test`,
+      emailVerified: false,
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await DashboardPage());
+
+    expect(html).toContain("No name on your profile yet.");
+    expect(html).toContain(">Not verified<");
+    expect(html).toContain(
+      "No sign-in methods are linked to this account yet.",
+    );
   });
 
   it("settings shows the signed-in user's email", async () => {
