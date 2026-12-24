@@ -60,6 +60,7 @@ describe("auth migrations", () => {
 
     expect(result.rows.map((row) => row.name)).toEqual([
       "account",
+      "rate_limit",
       "session",
       "user",
       "verification",
