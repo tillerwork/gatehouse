@@ -1,0 +1,122 @@
+import {
+  getRedirectUrl,
+  unstable_doesMiddlewareMatch,
+} from "next/experimental/testing/server";
+import { NextRequest } from "next/server";
+import { describe, expect, it } from "vitest";
+import { config, proxy } from "./proxy";
+
+const ORIGIN = "https://gatehouse.test";
+const SESSION_COOKIE = "better-auth.session_token";
+
+function request(path: string, cookies: Record<string, string> = {}) {
+  const headers = new Headers();
+  const cookie = Object.entries(cookies)
+    .map(([name, value]) => `${name}=${value}`)
+    .join("; ");
+  if (cookie) headers.set("cookie", cookie);
+  return new NextRequest(new URL(path, ORIGIN), { headers });
+}
+
+function run(path: string, cookies?: Record<string, string>) {
+  const response = proxy(request(path, cookies));
+  return { response, location: getRedirectUrl(response) };
+}
+
+describe("proxy matcher", () => {
+  it.each([
+    "/dashboard",
+    "/dashboard/projects/1",
+    "/settings",
+    "/settings/security",
+    "/sign-in",
+    "/sign-up",
+  ])("runs on %s", (url) => {
+    expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
+  });
+
+  it.each([
+    "/",
+    "/api/auth/get-session",
+    "/forgot-password",
+    "/dashboards",
+    "/_next/static/chunk.js",
+  ])("skips %s", (url) => {
+    expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false);
+  });
+});
+
+describe("proxy without a session cookie", () => {
+  it("redirects /dashboard to sign-in with the path as callbackURL", () => {
+    const { response, location } = run("/dashboard");
+    expect(response.status).toBe(307);
+    expect(location).toBe(`${ORIGIN}/sign-in?callbackURL=%2Fdashboard`);
+  });
+
+  it("keeps the nested path and query in callbackURL", () => {
+    const { location } = run("/settings/security?tab=2fa");
+    const url = new URL(location!);
+    expect(url.origin).toBe(ORIGIN);
+    expect(url.pathname).toBe("/sign-in");
+    expect(url.searchParams.get("callbackURL")).toBe(
+      "/settings/security?tab=2fa",
+    );
+  });
+
+  it("is not fooled by unrelated or look-alike cookies", () => {
+    const lookAlikes: Record<string, string>[] = [
+      { "other.session_token": "x" },
+      { session_token: "x" },
+      { "better-auth.session_data": "x" },
+      { [SESSION_COOKIE]: "" },
+    ];
+    for (const cookies of lookAlikes) {
+      expect(run("/dashboard", cookies).location).toBe(
+        `${ORIGIN}/sign-in?callbackURL=%2Fdashboard`,
+      );
+    }
+  });
+
+  it("lets sign-in and sign-up render", () => {
+    expect(run("/sign-in").location).toBeNull();
+    expect(run("/sign-up").location).toBeNull();
+  });
+});
+
+describe("proxy with a session cookie", () => {
+  const signedIn = { [SESSION_COOKIE]: "token.signature" };
+
+  it("lets protected pages through", () => {
+    expect(run("/dashboard", signedIn).location).toBeNull();
+    expect(run("/settings/security", signedIn).location).toBeNull();
+  });
+
+  it("accepts the __Secure- cookie used over HTTPS", () => {
+    const secure = { [`__Secure-${SESSION_COOKIE}`]: "token.signature" };
+    expect(run("/dashboard", secure).location).toBeNull();
+    expect(run("/sign-in", secure).location).toBe(`${ORIGIN}/dashboard`);
+  });
+
+  it("sends sign-in and sign-up to the dashboard", () => {
+    expect(run("/sign-in", signedIn).location).toBe(`${ORIGIN}/dashboard`);
+    expect(run("/sign-up", signedIn).location).toBe(`${ORIGIN}/dashboard`);
+  });
+
+  it("follows a relative callbackURL", () => {
+    expect(
+      run("/sign-in?callbackURL=%2Fsettings%3Ftab%3D2fa", signedIn).location,
+    ).toBe(`${ORIGIN}/settings?tab=2fa`);
+  });
+
+  it.each([
+    "https://evil.example",
+    "//evil.example",
+    "/\\evil.example",
+    "javascript:alert(1)",
+  ])("ignores an off-site callbackURL %s", (callbackURL) => {
+    const search = new URLSearchParams({ callbackURL });
+    const { location } = run(`/sign-in?${search}`, signedIn);
+    expect(location).toBe(`${ORIGIN}/dashboard`);
+    expect(new URL(location!).origin).toBe(ORIGIN);
+  });
+});
