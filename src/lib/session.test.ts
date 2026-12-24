@@ -1,6 +1,9 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { session as sessionTable } from "@/lib/db/schema";
+import {
+  account as accountTable,
+  session as sessionTable,
+} from "@/lib/db/schema";
 import type { TestDb } from "@/lib/db/test-utils";
 
 // `server-only` throws outside a React Server environment; Vitest is not one.
@@ -28,6 +31,7 @@ vi.stubEnv("BETTER_AUTH_SECRET", "session-test-secret-".padEnd(48, "x"));
 vi.stubEnv("DATABASE_URL", "postgres://app:pw@db.example.test:5432/app");
 
 const {
+  getLinkedAccounts,
   getSession,
   requireActionSession,
   requireSession,
@@ -280,5 +284,94 @@ describe("unauthorizedResponse", () => {
     expect(response.status).toBe(401);
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+});
+
+/** Saves an account row for `userId`, as sign-up or an OAuth link would. */
+async function linkAccount(
+  userId: string,
+  providerId: string,
+  secrets: { password?: string; accessToken?: string } = {},
+) {
+  await database()
+    .insert(accountTable)
+    .values({
+      id: crypto.randomUUID(),
+      accountId: `${providerId}-${crypto.randomUUID()}`,
+      providerId,
+      userId,
+      updatedAt: new Date(),
+      ...secrets,
+    });
+}
+
+describe("getLinkedAccounts", () => {
+  it("returns an empty list when the request has no cookie", async () => {
+    await expect(getLinkedAccounts()).resolves.toEqual([]);
+  });
+
+  it("returns an empty list when the session has expired", async () => {
+    const login = await signInWithExpiredSession();
+    await linkAccount(login.user.id, "credential");
+
+    await expect(getLinkedAccounts()).resolves.toEqual([]);
+  });
+
+  it("returns an empty list for a forged session token", async () => {
+    requestHeaders.current = new Headers({
+      cookie: "better-auth.session_token=made-up.forged-signature",
+    });
+
+    await expect(getLinkedAccounts()).resolves.toEqual([]);
+  });
+
+  it("lists the signed-in user's accounts by provider", async () => {
+    const login = await signIn();
+    await linkAccount(login.user.id, "credential");
+    await linkAccount(login.user.id, "github");
+
+    const accounts = await getLinkedAccounts();
+
+    expect(accounts.map((account) => account.providerId).sort()).toEqual([
+      "credential",
+      "github",
+    ]);
+    for (const account of accounts) {
+      expect(account.createdAt).toBeInstanceOf(Date);
+    }
+  });
+
+  it("never lists another user's accounts", async () => {
+    const other = await createTestSession(database(), {
+      email: `other-${crypto.randomUUID()}@example.test`,
+    });
+    await linkAccount(other.user.id, "google");
+    const login = await signIn();
+    await linkAccount(login.user.id, "credential");
+
+    const accounts = await getLinkedAccounts();
+
+    expect(accounts.map((account) => account.providerId)).toEqual([
+      "credential",
+    ]);
+  });
+
+  it("returns only the provider and link date, never secrets", async () => {
+    const login = await signIn();
+    await linkAccount(login.user.id, "credential", {
+      password: "hashed-password-value",
+    });
+    await linkAccount(login.user.id, "github", {
+      accessToken: "fake-oauth-access-token-value",
+    });
+
+    const accounts = await getLinkedAccounts();
+
+    for (const account of accounts) {
+      expect(Object.keys(account).sort()).toEqual(["createdAt", "providerId"]);
+    }
+    const serialized = JSON.stringify(accounts);
+    expect(serialized).not.toContain("hashed-password-value");
+    expect(serialized).not.toContain("fake-oauth-access-token-value");
   });
 });

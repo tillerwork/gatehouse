@@ -22,6 +22,37 @@ export const getSession = cache(async (): Promise<Session | null> =>
   auth.api.getSession({ headers: await headers() }),
 );
 
+/**
+ * One sign-in method linked to the signed-in user. Only what pages need:
+ * tokens, scopes and the provider's own account id are left out on purpose.
+ */
+export type LinkedAccount = {
+  /** `credential` for email and password, or the OAuth provider: `github`, `google`. */
+  providerId: string;
+  /** When it was linked. */
+  createdAt: Date;
+};
+
+/**
+ * The sign-in methods linked to the current request's user, or `[]` when
+ * nobody is signed in. Better Auth looks them up for the session's own user
+ * (`listUserAccounts`), so a request can never list someone else's accounts.
+ *
+ * Wrapped in React `cache` like `getSession`. Protected pages still call
+ * `requireSession()` first; this does not redirect.
+ */
+export const getLinkedAccounts = cache(async (): Promise<LinkedAccount[]> => {
+  const session = await getSession();
+  if (!session) return [];
+  const accounts = await auth.api.listUserAccounts({
+    headers: await headers(),
+  });
+  return accounts.map(({ providerId, createdAt }) => ({
+    providerId,
+    createdAt: new Date(createdAt),
+  }));
+});
+
 export type RequireSessionOptions = {
   /**
    * Where to send the user after they sign in, such as `/settings`. Must be
