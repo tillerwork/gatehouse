@@ -1,0 +1,187 @@
+import { eq } from "drizzle-orm";
+import {
+  isValidElement,
+  Suspense,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { session as sessionTable } from "@/lib/db/schema";
+import type { TestDb } from "@/lib/db/test-utils";
+
+// The protected layouts and pages run the real `requireSession()` against a
+// PGlite database, so these tests prove the server-side check, not a mock.
+
+// `server-only` throws outside a React Server environment; Vitest is not one.
+vi.mock("server-only", () => ({}));
+
+const requestHeaders = vi.hoisted(() => ({ current: new Headers() }));
+vi.mock("next/headers", () => ({
+  headers: async () => requestHeaders.current,
+}));
+
+const testDb = vi.hoisted(() => ({ current: undefined as TestDb | undefined }));
+vi.mock("@/lib/db", async () => {
+  const { createTestDb } = await import("@/lib/db/test-utils");
+  testDb.current = await createTestDb();
+  return { db: testDb.current };
+});
+
+vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3000");
+vi.stubEnv("BETTER_AUTH_SECRET", "protected-routes-secret-".padEnd(48, "x"));
+vi.stubEnv("DATABASE_URL", "postgres://app:pw@db.example.test:5432/app");
+
+const { default: DashboardLayout } = await import("./dashboard/layout");
+const { default: DashboardPage } = await import("./dashboard/page");
+const { default: SettingsLayout } = await import("./settings/layout");
+const { default: SettingsPage } = await import("./settings/page");
+const { RequireSession } = await import("@/components/require-session");
+const { createTestSession } = await import("@/lib/auth-test-utils");
+
+function database(): TestDb {
+  if (!testDb.current) throw new Error("test database was not created");
+  return testDb.current;
+}
+
+/** The URL a rejected `redirect()` call points to (from its digest). */
+async function redirectTarget(promise: Promise<unknown>): Promise<string> {
+  const error: unknown = await promise.then(
+    () => {
+      throw new Error("expected a redirect, but the call resolved");
+    },
+    (reason: unknown) => reason,
+  );
+  const digest = (error as { digest?: unknown }).digest;
+  if (typeof digest !== "string" || !digest.startsWith("NEXT_REDIRECT;")) {
+    throw error;
+  }
+  return digest.split(";")[2];
+}
+
+type GateProps = { callbackURL?: string; children: ReactNode };
+
+/**
+ * Finds the `RequireSession` gate in a layout's element tree and checks it
+ * sits inside a `<Suspense>` boundary (Cache Components needs one around a
+ * session read). Returns a function that runs the gate's server-side check.
+ */
+function sessionGate(tree: ReactNode): () => Promise<ReactNode> {
+  let gate: ReactElement<GateProps> | undefined;
+  function walk(node: ReactNode, insideSuspense: boolean) {
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child, insideSuspense);
+      return;
+    }
+    if (!isValidElement<{ children?: ReactNode }>(node)) return;
+    if (node.type === RequireSession) {
+      expect(insideSuspense, "RequireSession must be inside <Suspense>").toBe(
+        true,
+      );
+      gate = node as ReactElement<GateProps>;
+      return;
+    }
+    walk(node.props.children, insideSuspense || node.type === Suspense);
+  }
+  walk(tree, false);
+  if (!gate) throw new Error("layout does not render <RequireSession>");
+  const props = gate.props;
+  return () => RequireSession(props);
+}
+
+const params = Promise.resolve({});
+const routes = [
+  {
+    path: "/dashboard",
+    layout: sessionGate(DashboardLayout({ children: <p>secret</p>, params })),
+    page: () => DashboardPage(),
+  },
+  {
+    path: "/settings",
+    layout: sessionGate(SettingsLayout({ children: <p>secret</p>, params })),
+    page: () => SettingsPage(),
+  },
+];
+
+beforeEach(() => {
+  requestHeaders.current = new Headers();
+});
+
+afterAll(async () => {
+  await testDb.current?.$client.close();
+  vi.unstubAllEnvs();
+});
+
+describe.each(routes)("$path", ({ path, layout, page }) => {
+  const signInURL = `/sign-in?callbackURL=${encodeURIComponent(path)}`;
+
+  it("the layout redirects a signed-out visitor to sign in", async () => {
+    await expect(redirectTarget(layout())).resolves.toBe(signInURL);
+  });
+
+  it("the page redirects a signed-out visitor too", async () => {
+    await expect(redirectTarget(page())).resolves.toBe(signInURL);
+  });
+
+  it("a forged session cookie is redirected, not trusted", async () => {
+    // Gets past the optimistic proxy check, which only looks for the cookie.
+    requestHeaders.current = new Headers({
+      cookie: "better-auth.session_token=made-up.forged-signature",
+    });
+
+    await expect(redirectTarget(layout())).resolves.toBe(signInURL);
+    await expect(redirectTarget(page())).resolves.toBe(signInURL);
+  });
+
+  it("an expired session is redirected", async () => {
+    const login = await createTestSession(database());
+    await database()
+      .update(sessionTable)
+      .set({ expiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(sessionTable.id, login.session.id));
+    requestHeaders.current = login.headers;
+
+    await expect(redirectTarget(layout())).resolves.toBe(signInURL);
+    await expect(redirectTarget(page())).resolves.toBe(signInURL);
+  });
+
+  it("renders for a signed-in user", async () => {
+    const login = await createTestSession(database(), {
+      name: "Ada Lovelace",
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    requestHeaders.current = login.headers;
+
+    const layoutHtml = renderToStaticMarkup(<>{await layout()}</>);
+    const pageHtml = renderToStaticMarkup(await page());
+
+    expect(layoutHtml).toContain("<p>secret</p>");
+    expect(pageHtml).toMatch(/<h1[^>]*>/);
+  });
+});
+
+describe("page content", () => {
+  it("the dashboard greets the signed-in user", async () => {
+    const login = await createTestSession(database(), {
+      name: "Ada Lovelace",
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await DashboardPage());
+
+    expect(html).toContain("Dashboard");
+    expect(html).toContain("Signed in as Ada Lovelace.");
+  });
+
+  it("settings shows the signed-in user's email", async () => {
+    const email = `ada-${crypto.randomUUID()}@example.test`;
+    const login = await createTestSession(database(), { email });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SettingsPage());
+
+    expect(html).toContain("Settings");
+    expect(html).toContain(email);
+  });
+});
