@@ -22,7 +22,7 @@ Each line is one GitHub issue and one pull request, done roughly in order. Tick 
 
 ## 3. Protecting the app
 
-- [ ] Route protection with `proxy.ts` for `/dashboard` and `/settings`
+- [x] Route protection with `proxy.ts` for `/dashboard` and `/settings`
 - [ ] `requireSession()` helper for server actions and route handlers
 - [ ] Dashboard page with profile and linked accounts
 - [ ] Link and unlink GitHub/Google accounts from settings

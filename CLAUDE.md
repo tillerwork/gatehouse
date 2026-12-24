@@ -42,6 +42,7 @@ All five checks (`format:check`, `lint`, `typecheck`, `test`, `build`) must pass
 ## Layout
 
 - `src/app/` routes and pages; auth API handler at `src/app/api/auth/[...all]/route.ts`
+- `src/proxy.ts` optimistic route protection (Next.js 16's replacement for middleware): it only checks that a session cookie exists, with `getSessionCookie` from `better-auth/cookies`, and the redirect rules live in `src/lib/route-protection.ts`. It never replaces a server-side session check.
 - `src/lib/` server and shared code (`auth.ts`, `auth-client.ts`, `session.ts`, `env.ts`, `db/`)
   - Client components use `authClient` from `auth-client.ts`; server components, actions and route handlers use `getSession()` from `session.ts`. Nothing else imports Better Auth directly.
   - `auth-test-utils.ts` is test-only: `createTestSession(db)` saves a user and returns signed-in `headers` via Better Auth's `testUtils` plugin
