@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { auth } from "@/lib/auth";
 import { SIGN_IN_PATH, signInRedirect } from "@/lib/route-protection";
+import { unlinkDecision } from "@/lib/sign-in-methods";
 
 /** The signed-in user and their session, as returned by Better Auth. */
 export type Session = typeof auth.$Infer.Session;
@@ -52,6 +53,60 @@ export const getLinkedAccounts = cache(async (): Promise<LinkedAccount[]> => {
     createdAt: new Date(createdAt),
   }));
 });
+
+/**
+ * What `unlinkProvider` did: `unlinked`, or why it refused. `not-fresh`
+ * means Better Auth wants a recent sign-in before removing a sign-in method
+ * (the session is older than its `freshAge`, one day by default).
+ */
+export type UnlinkOutcome =
+  "unlinked" | "last-method" | "not-linked" | "not-fresh";
+
+/** The `code` of a Better Auth `APIError`, or `undefined` for anything else. */
+function authErrorCode(error: unknown): string | undefined {
+  const code = (error as { body?: { code?: unknown } } | null)?.body?.code;
+  return typeof code === "string" ? code : undefined;
+}
+
+/**
+ * Removes every account of `providerId` (such as `github`) from the signed-in
+ * user, unless that would leave them no way to sign in (see
+ * `unlinkDecision`). Throws `UnauthorizedError` when nobody is signed in.
+ *
+ * Better Auth looks the accounts up for the session's own user, so a request
+ * can never remove someone else's account, and it refuses on its own to
+ * unlink the last one. Callers still check that `providerId` is a provider
+ * the user may manage.
+ */
+export async function unlinkProvider(
+  providerId: string,
+): Promise<UnlinkOutcome> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+  const requestHeaders = await headers();
+
+  const accounts = await auth.api.listUserAccounts({
+    headers: requestHeaders,
+  });
+  const decision = unlinkDecision(accounts, providerId);
+  if (decision !== "allowed") return decision;
+
+  for (const account of accounts) {
+    if (account.providerId !== providerId) continue;
+    try {
+      await auth.api.unlinkAccount({
+        headers: requestHeaders,
+        body: { accountId: account.id },
+      });
+    } catch (error) {
+      const code = authErrorCode(error);
+      if (code === "SESSION_NOT_FRESH") return "not-fresh";
+      if (code === "FAILED_TO_UNLINK_LAST_ACCOUNT") return "last-method";
+      throw error;
+    }
+  }
+  return "unlinked";
+}
 
 export type RequireSessionOptions = {
   /**

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   CREDENTIAL_PROVIDER_ID,
+  linkErrorMessage,
+  manageSignInMethods,
   summarizeSignInMethods,
+  unlinkDecision,
 } from "./sign-in-methods";
 
 const accounts = (...providerIds: string[]) =>
@@ -106,5 +109,150 @@ describe("summarizeSignInMethods", () => {
 
     expect(linkedCount).toBe(3);
     expect(methods.every((method) => method.linked)).toBe(true);
+  });
+});
+
+describe("unlinkDecision", () => {
+  it("allows unlinking when another method is left", () => {
+    expect(unlinkDecision(accounts("credential", "github"), "github")).toBe(
+      "allowed",
+    );
+    expect(unlinkDecision(accounts("google", "github"), "google")).toBe(
+      "allowed",
+    );
+  });
+
+  it("refuses the last remaining method", () => {
+    expect(unlinkDecision(accounts("github"), "github")).toBe("last-method");
+    expect(unlinkDecision(accounts("credential"), "credential")).toBe(
+      "last-method",
+    );
+  });
+
+  it("refuses when every account belongs to the one provider", () => {
+    expect(unlinkDecision(accounts("github", "github"), "github")).toBe(
+      "last-method",
+    );
+  });
+
+  it("reports a provider that is not linked", () => {
+    expect(unlinkDecision(accounts("credential"), "github")).toBe("not-linked");
+    expect(unlinkDecision([], "github")).toBe("not-linked");
+  });
+});
+
+describe("manageSignInMethods", () => {
+  const actions = (
+    linked: readonly string[],
+    enabled: Parameters<typeof manageSignInMethods>[1],
+  ) =>
+    manageSignInMethods(accounts(...linked), enabled).methods.map(
+      ({ providerId, linked, action, canUnlink }) => ({
+        providerId,
+        linked,
+        action,
+        canUnlink,
+      }),
+    );
+
+  it("offers Link for each switched-on provider that is not linked", () => {
+    expect(actions(["credential"], ["github", "google"])).toEqual([
+      {
+        providerId: "credential",
+        linked: true,
+        action: null,
+        canUnlink: false,
+      },
+      { providerId: "github", linked: false, action: "link", canUnlink: false },
+      { providerId: "google", linked: false, action: "link", canUnlink: false },
+    ]);
+  });
+
+  it("offers Unlink for linked providers while another method is left", () => {
+    expect(actions(["credential", "github"], ["github", "google"])).toEqual([
+      {
+        providerId: "credential",
+        linked: true,
+        action: null,
+        canUnlink: false,
+      },
+      { providerId: "github", linked: true, action: "unlink", canUnlink: true },
+      { providerId: "google", linked: false, action: "link", canUnlink: false },
+    ]);
+  });
+
+  it("blocks Unlink on the last remaining method", () => {
+    expect(actions(["google"], ["github", "google"])).toEqual([
+      {
+        providerId: "credential",
+        linked: false,
+        action: null,
+        canUnlink: false,
+      },
+      { providerId: "github", linked: false, action: "link", canUnlink: false },
+      {
+        providerId: "google",
+        linked: true,
+        action: "unlink",
+        canUnlink: false,
+      },
+    ]);
+  });
+
+  it("offers no actions for providers that are switched off", () => {
+    expect(actions(["credential", "github"], [])).toEqual([
+      {
+        providerId: "credential",
+        linked: true,
+        action: null,
+        canUnlink: false,
+      },
+      { providerId: "github", linked: true, action: null, canUnlink: false },
+    ]);
+  });
+
+  it("offers no actions for providers this app does not know", () => {
+    expect(actions(["credential", "twitter"], ["github"])).toContainEqual({
+      providerId: "twitter",
+      linked: true,
+      action: null,
+      canUnlink: false,
+    });
+  });
+
+  it("counts linked methods like the dashboard does", () => {
+    expect(
+      manageSignInMethods(accounts("credential", "google"), [
+        "github",
+        "google",
+      ]).linkedCount,
+    ).toBe(2);
+  });
+});
+
+describe("linkErrorMessage", () => {
+  it("is null without an error code", () => {
+    expect(linkErrorMessage(null)).toBeNull();
+    expect(linkErrorMessage("")).toBeNull();
+  });
+
+  it.each([
+    ["access_denied", "Linking was cancelled."],
+    [
+      "account_already_linked_to_different_user",
+      "That account is already linked to another user.",
+    ],
+    [
+      "email_does_not_match",
+      "That account uses a different email address, so it can't be linked.",
+    ],
+  ])("explains %s", (code, message) => {
+    expect(linkErrorMessage(code)).toBe(message);
+  });
+
+  it("never echoes an unknown code from the URL", () => {
+    expect(linkErrorMessage("<script>alert(1)</script>")).toBe(
+      "We couldn't link that account. Please try again.",
+    );
   });
 });
