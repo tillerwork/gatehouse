@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import { session } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
+import { newClientIpHeaders } from "@/lib/test-client-ip";
 
 // `server-only` throws outside a React Server environment; Vitest is not one.
 vi.mock("server-only", () => ({}));
@@ -38,12 +39,19 @@ function stubEnv(github: boolean) {
   vi.stubEnv("GITHUB_CLIENT_SECRET", github ? GITHUB_CLIENT_SECRET : "");
 }
 
-/** POSTs to the social sign-in endpoint the way the browser client does. */
+/**
+ * POSTs to the social sign-in endpoint the way the browser client does, each
+ * time from a new client IP so the sign-in rate limit stays out of the way.
+ */
 function signInSocial(auth: Auth, body: Record<string, unknown>) {
   return auth.handler(
     new Request(`${baseURL}/api/auth/sign-in/social`, {
       method: "POST",
-      headers: { "content-type": "application/json", origin: baseURL },
+      headers: {
+        "content-type": "application/json",
+        origin: baseURL,
+        ...newClientIpHeaders(),
+      },
       body: JSON.stringify(body),
     }),
   );

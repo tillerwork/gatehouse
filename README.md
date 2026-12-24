@@ -39,6 +39,31 @@ Open http://localhost:3000.
 | `pnpm test`      | Unit and integration tests |
 | `pnpm format`    | Format with Prettier       |
 
+## Rate limiting
+
+Every `/api/auth/*` endpoint is rate limited per client IP, in every
+environment, by Better Auth. Counters are stored in the `rate_limit` table
+(run `pnpm db:migrate`), so all server instances share them. All limits live
+in [`src/lib/rate-limit.ts`](./src/lib/rate-limit.ts):
+
+| Endpoint                                                        | Limit per IP                                   |
+| --------------------------------------------------------------- | ---------------------------------------------- |
+| `/sign-in/email`                                                | 5 per minute                                   |
+| `/sign-up/email`                                                | 5 per 10 minutes                               |
+| `/request-password-reset`                                       | 3 per 10 minutes                               |
+| `/send-verification-email`                                      | 3 per 10 minutes                               |
+| other `/sign-in/*` (OAuth), `/change-password`, `/change-email` | 3 per 10 seconds (Better Auth's built-in rule) |
+| everything else                                                 | 100 per minute                                 |
+
+Over a limit the API answers `429 Too Many Requests` with an `X-Retry-After`
+header (seconds to wait), and the endpoint does not run, so no email is sent
+and no password is checked. Only browser (HTTP) requests are counted, not
+`auth.api` calls made on the server. The client IP is read from
+`x-forwarded-for`; behind your own proxy, set
+`advanced.ipAddress.trustedProxies` or `ipAddressHeaders` in
+`src/lib/auth.ts` (see the
+[Better Auth docs](https://www.better-auth.com/docs/concepts/rate-limit)).
+
 ## Contributing
 
 See [CLAUDE.md](./CLAUDE.md) for the conventions (branches, commits, tests, PRs).

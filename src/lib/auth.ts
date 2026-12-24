@@ -17,6 +17,7 @@ import {
   RESET_PASSWORD_TOKEN_TTL_SECONDS,
   withResetPasswordCallback,
 } from "@/lib/password-reset";
+import { rateLimitOptions } from "@/lib/rate-limit";
 import { siteConfig } from "@/lib/site";
 import { socialProvidersFrom } from "@/lib/social-providers";
 
@@ -78,6 +79,11 @@ export type AuthDeps = {
  * and cookie-carrying requests must come from one) is pinned on. Better Auth
  * already enables it outside tests, but turns it off when NODE_ENV is "test";
  * pinning it keeps a stray NODE_ENV from disabling it and lets tests prove it.
+ *
+ * Rate limiting is on in every environment, with counters in the database so
+ * all server instances share them, and stricter limits for email sign-in,
+ * sign-up, password reset requests and verification resends. The numbers
+ * live in `rate-limit.ts`.
  */
 export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
   const mailer = deps.mailer ?? appMailer;
@@ -134,6 +140,7 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
       },
     },
     socialProviders: socialProvidersFrom(env),
+    rateLimit: rateLimitOptions,
     advanced: {
       disableOriginCheck: false,
     },

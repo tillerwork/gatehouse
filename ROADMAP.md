@@ -29,7 +29,7 @@ Each line is one GitHub issue and one pull request, done roughly in order. Tick 
 
 ## 4. Hardening
 
-- [ ] Rate limiting for auth endpoints
+- [x] Rate limiting for auth endpoints
 - [ ] Secure session and cookie settings, trusted origins
 - [ ] Two-factor authentication (TOTP) with backup codes
 - [ ] Active sessions page with revoke
