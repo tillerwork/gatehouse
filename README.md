@@ -64,6 +64,37 @@ and no password is checked. Only browser (HTTP) requests are counted, not
 `src/lib/auth.ts` (see the
 [Better Auth docs](https://www.better-auth.com/docs/concepts/rate-limit)).
 
+## Sessions and cookies
+
+The settings live in [`src/lib/session-policy.ts`](./src/lib/session-policy.ts)
+and are set explicitly instead of relying on Better Auth's defaults.
+
+| Setting          | Value                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| Session lifetime | 7 days from the last refresh; an unused session ends after 7 days                       |
+| Refresh          | Using a session more than 1 day old extends it to 7 days from now                       |
+| Fresh session    | 1 day after sign-in; older sessions must sign in again for sensitive actions            |
+| Cookie names     | `gatehouse.session_token`, `gatehouse.dont_remember`, ...                               |
+| Attributes       | `HttpOnly`, `SameSite=Lax`, `Path=/` on every auth cookie                               |
+| `Secure`         | When `BETTER_AUTH_URL` is HTTPS, and in production unless it runs on a loopback address |
+
+`Secure` cookies are also named with the `__Secure-` prefix
+(`__Secure-gatehouse.session_token`), which browsers only accept over HTTPS.
+A production build on `http://localhost` (`pnpm build && pnpm start`) keeps
+plain cookies so it still works locally.
+
+### Trusted origins
+
+The auth API accepts cookie-carrying requests, cross-site sign-ins, and
+callback or redirect URLs only from trusted origins: the origin of
+`BETTER_AUTH_URL`, plus any listed in `BETTER_AUTH_TRUSTED_ORIGINS`
+(comma-separated, scheme and host only, e.g.
+`https://admin.example.com,https://www.example.com`). Anything else gets
+`403 Forbidden` and the endpoint does not run. `src/lib/env.ts` refuses to
+start with an entry that is not a plain origin (a path, a wildcard, another
+scheme), so a typo cannot trust the wrong site. Do not list `localhost` in
+production.
+
 ## Contributing
 
 See [CLAUDE.md](./CLAUDE.md) for the conventions (branches, commits, tests, PRs).
