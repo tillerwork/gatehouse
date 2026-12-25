@@ -1,6 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { decideRoute } from "@/lib/route-protection";
+import { COOKIE_PREFIX } from "@/lib/session-policy";
 
 /**
  * Optimistic route protection (Next.js 16 `proxy.ts`, formerly middleware).
@@ -20,7 +21,8 @@ export function proxy(request: NextRequest) {
   const decision = decideRoute({
     pathname: request.nextUrl.pathname,
     search: request.nextUrl.search,
-    hasSessionCookie: getSessionCookie(request) !== null,
+    hasSessionCookie:
+      getSessionCookie(request, { cookiePrefix: COOKIE_PREFIX }) !== null,
   });
 
   if (decision.action === "redirect") {

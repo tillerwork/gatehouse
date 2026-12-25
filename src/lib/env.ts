@@ -21,6 +21,52 @@ export type OAuthProvider = keyof typeof oauthProviders;
 const required = (what: string) => (issue: { input?: unknown }) =>
   issue.input === undefined ? "is required" : what;
 
+/**
+ * Returns `entry` as an origin (`https://app.example.com`) if it is an
+ * http(s) URL with nothing but a scheme, host and optional port (a trailing
+ * slash is fine), or `undefined` if it is anything else.
+ */
+function asOrigin(entry: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(entry);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return undefined;
+  // `new URL` accepts some hosts that are not real ones, such as `*.x.com`.
+  const validHost = /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])$/;
+  if (!validHost.test(url.hostname)) return undefined;
+  return url.origin === entry.replace(/\/$/, "") ? url.origin : undefined;
+}
+
+/**
+ * A comma-separated list of origins, parsed to an array. Blank entries are
+ * skipped; anything that is not a plain http(s) origin (a path, a wildcard,
+ * credentials, another scheme) is an error, so a typo cannot quietly trust
+ * the wrong site.
+ */
+const originList = z
+  .string()
+  .optional()
+  .transform((value, ctx) => {
+    const origins: string[] = [];
+    for (const raw of (value ?? "").split(",")) {
+      const entry = raw.trim();
+      if (entry === "") continue;
+      const origin = asOrigin(entry);
+      if (origin === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          message: `"${entry}" is not an origin; use scheme and host only, e.g. https://app.example.com`,
+        });
+        return z.NEVER;
+      }
+      if (!origins.includes(origin)) origins.push(origin);
+    }
+    return origins;
+  });
+
 export const envSchema = z
   .object({
     BETTER_AUTH_URL: z.url({
@@ -32,6 +78,7 @@ export const envSchema = z
       .min(32, {
         error: `must be at least 32 characters (${SECRET_HINT})`,
       }),
+    BETTER_AUTH_TRUSTED_ORIGINS: originList,
     DATABASE_URL: z.string({ error: required("must be a string") }),
     GITHUB_CLIENT_ID: z.string().optional(),
     GITHUB_CLIENT_SECRET: z.string().optional(),
