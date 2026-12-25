@@ -11,6 +11,7 @@ import {
 } from "vitest";
 import { user } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
+import { SESSION_COOKIE_NAME } from "@/lib/session-policy";
 
 // `server-only` throws outside a React Server environment; Vitest is not one.
 vi.mock("server-only", () => ({}));
@@ -95,7 +96,7 @@ describe("createAuth", () => {
 
     const session = await auth.api.getSession({
       headers: new Headers({
-        cookie: "better-auth.session_token=forged-token.forged-signature",
+        cookie: `${SESSION_COOKIE_NAME}=forged-token.forged-signature`,
       }),
     });
 
@@ -171,7 +172,7 @@ describe("auth secret", () => {
     await auth.$context;
     await auth.api.getSession({ headers: new Headers() });
     await auth.api.getSession({
-      headers: new Headers({ cookie: "better-auth.session_token=bad.value" }),
+      headers: new Headers({ cookie: `${SESSION_COOKIE_NAME}=bad.value` }),
     });
 
     const output = spies

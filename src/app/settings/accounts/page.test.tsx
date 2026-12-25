@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { account as accountTable } from "@/lib/db/schema";
 import type { TestDb } from "@/lib/db/test-utils";
+import { SESSION_COOKIE_NAME } from "@/lib/session-policy";
 
 // The page runs the real `requireSession()` and `getLinkedAccounts()`
 // against a PGlite database; only the browser-side pieces are stubbed.
@@ -111,7 +112,7 @@ describe("/settings/accounts", () => {
 
   it("redirects a forged session cookie", async () => {
     requestHeaders.current = new Headers({
-      cookie: "better-auth.session_token=made-up.forged-signature",
+      cookie: `${SESSION_COOKIE_NAME}=made-up.forged-signature`,
     });
 
     await expect(redirectTarget(AccountsSettingsPage())).resolves.toMatch(

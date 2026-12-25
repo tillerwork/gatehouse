@@ -5,6 +5,7 @@ import {
   session as sessionTable,
 } from "@/lib/db/schema";
 import type { TestDb } from "@/lib/db/test-utils";
+import { SESSION_COOKIE_NAME } from "@/lib/session-policy";
 
 // The action runs against the app's real `auth` instance on a PGlite
 // database, so these tests prove the guards Better Auth and the app apply,
@@ -96,7 +97,7 @@ describe("unlinkSignInMethod", () => {
 
   it("rejects a forged session cookie", async () => {
     requestHeaders.current = new Headers({
-      cookie: "better-auth.session_token=made-up.forged-signature",
+      cookie: `${SESSION_COOKIE_NAME}=made-up.forged-signature`,
     });
 
     await expect(unlinkSignInMethod("github")).rejects.toBeInstanceOf(
