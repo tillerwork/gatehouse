@@ -4,10 +4,11 @@ import {
 } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
+import { COOKIE_PREFIX, SESSION_COOKIE_NAME } from "@/lib/session-policy";
 import { config, proxy } from "./proxy";
 
 const ORIGIN = "https://gatehouse.test";
-const SESSION_COOKIE = "better-auth.session_token";
+const SESSION_COOKIE = SESSION_COOKIE_NAME;
 
 function request(path: string, cookies: Record<string, string> = {}) {
   const headers = new Headers();
@@ -67,7 +68,9 @@ describe("proxy without a session cookie", () => {
     const lookAlikes: Record<string, string>[] = [
       { "other.session_token": "x" },
       { session_token: "x" },
-      { "better-auth.session_data": "x" },
+      { [`${COOKIE_PREFIX}.session_data`]: "x" },
+      // Better Auth's default name: the app sets its own prefix.
+      { "better-auth.session_token": "x" },
       { [SESSION_COOKIE]: "" },
     ];
     for (const cookies of lookAlikes) {

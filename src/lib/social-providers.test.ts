@@ -9,6 +9,7 @@ import {
 const baseEnv: Env = {
   BETTER_AUTH_URL: "http://localhost:3000",
   BETTER_AUTH_SECRET: "a".repeat(32),
+  BETTER_AUTH_TRUSTED_ORIGINS: [],
   DATABASE_URL: "postgres://postgres:postgres@localhost:5432/gatehouse",
   MAIL_PROVIDER: "console",
 };

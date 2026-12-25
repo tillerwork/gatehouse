@@ -11,6 +11,7 @@ import {
 import { session } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
 import { newClientIpHeaders } from "@/lib/test-client-ip";
+import { COOKIE_PREFIX } from "@/lib/session-policy";
 
 // `server-only` throws outside a React Server environment; Vitest is not one.
 vi.mock("server-only", () => ({}));
@@ -178,7 +179,9 @@ describe("GitHub sign-in", () => {
 
     const cookie = response.headers.get("set-cookie") ?? "";
     expect(cookie).toMatch(
-      new RegExp(`^better-auth\\.state=${url.searchParams.get("state")}\\.`),
+      new RegExp(
+        `^${COOKIE_PREFIX}\\.state=${url.searchParams.get("state")}\\.`,
+      ),
     );
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("SameSite=Lax");

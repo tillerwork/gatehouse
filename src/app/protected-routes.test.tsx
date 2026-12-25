@@ -12,6 +12,7 @@ import {
   session as sessionTable,
 } from "@/lib/db/schema";
 import type { TestDb } from "@/lib/db/test-utils";
+import { SESSION_COOKIE_NAME } from "@/lib/session-policy";
 
 // The protected layouts and pages run the real `requireSession()` against a
 // PGlite database, so these tests prove the server-side check, not a mock.
@@ -129,7 +130,7 @@ describe.each(routes)("$path", ({ path, layout, page }) => {
   it("a forged session cookie is redirected, not trusted", async () => {
     // Gets past the optimistic proxy check, which only looks for the cookie.
     requestHeaders.current = new Headers({
-      cookie: "better-auth.session_token=made-up.forged-signature",
+      cookie: `${SESSION_COOKIE_NAME}=made-up.forged-signature`,
     });
 
     await expect(redirectTarget(layout())).resolves.toBe(signInURL);

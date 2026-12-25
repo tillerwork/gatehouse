@@ -5,6 +5,7 @@ import {
   session as sessionTable,
 } from "@/lib/db/schema";
 import type { TestDb } from "@/lib/db/test-utils";
+import { SESSION_COOKIE_NAME } from "@/lib/session-policy";
 
 // `server-only` throws outside a React Server environment; Vitest is not one.
 vi.mock("server-only", () => ({}));
@@ -133,7 +134,7 @@ describe("getSession", () => {
   it("returns null for a session token with a forged signature", async () => {
     const login = await createTestSession(database());
     requestHeaders.current = new Headers({
-      cookie: `better-auth.session_token=${login.token}.forged-signature`,
+      cookie: `${SESSION_COOKIE_NAME}=${login.token}.forged-signature`,
     });
 
     await expect(getSession()).resolves.toBeNull();
@@ -180,7 +181,7 @@ describe("requireSession", () => {
   it("redirects for a session token with a forged signature", async () => {
     const login = await createTestSession(database());
     requestHeaders.current = new Headers({
-      cookie: `better-auth.session_token=${login.token}.forged-signature`,
+      cookie: `${SESSION_COOKIE_NAME}=${login.token}.forged-signature`,
     });
 
     await expect(redirectTarget(requireSession())).resolves.toBe("/sign-in");
@@ -319,7 +320,7 @@ describe("getLinkedAccounts", () => {
 
   it("returns an empty list for a forged session token", async () => {
     requestHeaders.current = new Headers({
-      cookie: "better-auth.session_token=made-up.forged-signature",
+      cookie: `${SESSION_COOKIE_NAME}=made-up.forged-signature`,
     });
 
     await expect(getLinkedAccounts()).resolves.toEqual([]);

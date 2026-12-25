@@ -37,6 +37,7 @@ beforeEach(() => {
     GOOGLE_CLIENT_ID: undefined,
     GOOGLE_CLIENT_SECRET: undefined,
     MAIL_PROVIDER: undefined,
+    BETTER_AUTH_TRUSTED_ORIGINS: undefined,
   });
 });
 
@@ -145,6 +146,53 @@ describe("parseEnv", () => {
     expect(
       problemsOf(() => parseEnv({ ...validEnv, MAIL_PROVIDER: "smtp" })),
     ).toEqual(["MAIL_PROVIDER: must be one of: console, memory"]);
+  });
+
+  it("defaults BETTER_AUTH_TRUSTED_ORIGINS to no extra origins", async () => {
+    const { parseEnv } = await loadEnvModule();
+    expect(parseEnv(validEnv).BETTER_AUTH_TRUSTED_ORIGINS).toEqual([]);
+    expect(
+      parseEnv({ ...validEnv, BETTER_AUTH_TRUSTED_ORIGINS: " " })
+        .BETTER_AUTH_TRUSTED_ORIGINS,
+    ).toEqual([]);
+  });
+
+  it("parses BETTER_AUTH_TRUSTED_ORIGINS as a list of origins", async () => {
+    const { parseEnv } = await loadEnvModule();
+    const parsed = parseEnv({
+      ...validEnv,
+      BETTER_AUTH_TRUSTED_ORIGINS:
+        " https://admin.example.com, http://localhost:4000/ ,,https://admin.example.com",
+    });
+    expect(parsed.BETTER_AUTH_TRUSTED_ORIGINS).toEqual([
+      "https://admin.example.com",
+      "http://localhost:4000",
+    ]);
+  });
+
+  it.each([
+    "*",
+    "*.example.com",
+    "https://*.example.com",
+    "https://example.com/path",
+    "https://example.com?x=1",
+    "https://example.com#top",
+    "https://user:pw@example.com",
+    "javascript:alert(1)",
+    "ftp://example.com",
+    "example.com",
+  ])("refuses %s in BETTER_AUTH_TRUSTED_ORIGINS", async (entry) => {
+    const { parseEnv } = await loadEnvModule();
+    const problems = problemsOf(() =>
+      parseEnv({
+        ...validEnv,
+        BETTER_AUTH_TRUSTED_ORIGINS: `https://ok.example.com,${entry}`,
+      }),
+    );
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(
+      /^BETTER_AUTH_TRUSTED_ORIGINS: ".+" is not an origin/,
+    );
   });
 
   it("lists every problem in one readable message", async () => {

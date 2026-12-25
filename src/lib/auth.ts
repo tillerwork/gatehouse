@@ -18,6 +18,7 @@ import {
   withResetPasswordCallback,
 } from "@/lib/password-reset";
 import { rateLimitOptions } from "@/lib/rate-limit";
+import { cookieOptions, sessionOptions } from "@/lib/session-policy";
 import { siteConfig } from "@/lib/site";
 import { socialProvidersFrom } from "@/lib/social-providers";
 
@@ -75,10 +76,19 @@ export type AuthDeps = {
  * Social providers (GitHub, Google) are on only when their client id and
  * secret are both set in `env`; see `socialProvidersFrom`.
  *
+ * Sessions last 7 days and are extended once a day while in use; auth
+ * cookies are prefixed `gatehouse.`, `HttpOnly`, `SameSite=Lax`, and
+ * `Secure` over HTTPS and in production. The values and the reasons live in
+ * `session-policy.ts`.
+ *
  * The origin check (callback URLs must be relative or on a trusted origin,
- * and cookie-carrying requests must come from one) is pinned on. Better Auth
- * already enables it outside tests, but turns it off when NODE_ENV is "test";
- * pinning it keeps a stray NODE_ENV from disabling it and lets tests prove it.
+ * and cookie-carrying requests must come from one) and the CSRF check are
+ * pinned on. Better Auth already enables them outside tests, but turns them
+ * off when NODE_ENV is "test"; pinning them keeps a stray NODE_ENV from
+ * disabling them and lets tests prove them. Trusted origins are the origin
+ * of `BETTER_AUTH_URL` plus `BETTER_AUTH_TRUSTED_ORIGINS`, validated in
+ * `env.ts`. (Better Auth also reads that variable from `process.env` itself;
+ * since `env.ts` refuses to start with an invalid value, both lists agree.)
  *
  * Rate limiting is on in every environment, with counters in the database so
  * all server instances share them, and stricter limits for email sign-in,
@@ -141,8 +151,15 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
     },
     socialProviders: socialProvidersFrom(env),
     rateLimit: rateLimitOptions,
+    session: sessionOptions,
+    trustedOrigins: env.BETTER_AUTH_TRUSTED_ORIGINS,
     advanced: {
       disableOriginCheck: false,
+      disableCSRFCheck: false,
+      ...cookieOptions({
+        baseURL: env.BETTER_AUTH_URL,
+        nodeEnv: process.env.NODE_ENV,
+      }),
     },
   } satisfies BetterAuthOptions;
 }
