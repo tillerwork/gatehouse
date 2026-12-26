@@ -32,6 +32,7 @@ describe("proxy matcher", () => {
     "/settings/security",
     "/sign-in",
     "/sign-up",
+    "/two-factor",
   ])("runs on %s", (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
   });
@@ -80,9 +81,10 @@ describe("proxy without a session cookie", () => {
     }
   });
 
-  it("lets sign-in and sign-up render", () => {
+  it("lets sign-in, sign-up and the two-factor step render", () => {
     expect(run("/sign-in").location).toBeNull();
     expect(run("/sign-up").location).toBeNull();
+    expect(run("/two-factor?callbackURL=%2Fsettings").location).toBeNull();
   });
 });
 
@@ -103,6 +105,17 @@ describe("proxy with a session cookie", () => {
   it("sends sign-in and sign-up to the dashboard", () => {
     expect(run("/sign-in", signedIn).location).toBe(`${ORIGIN}/dashboard`);
     expect(run("/sign-up", signedIn).location).toBe(`${ORIGIN}/dashboard`);
+  });
+
+  it("sends the two-factor step on to its callbackURL", () => {
+    expect(run("/two-factor", signedIn).location).toBe(`${ORIGIN}/dashboard`);
+    expect(run("/two-factor?callbackURL=%2Fsettings", signedIn).location).toBe(
+      `${ORIGIN}/settings`,
+    );
+    expect(
+      run("/two-factor?callbackURL=https%3A%2F%2Fevil.example", signedIn)
+        .location,
+    ).toBe(`${ORIGIN}/dashboard`);
   });
 
   it("follows a relative callbackURL", () => {
