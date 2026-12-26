@@ -1,5 +1,8 @@
 # Gatehouse
 
+[![CI](https://github.com/tillerwork/gatehouse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tillerwork/gatehouse/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
+
 A Next.js starter with a complete, tested auth setup built on [Better Auth](https://better-auth.com).
 
 > Work in progress. Progress is tracked in [ROADMAP.md](./ROADMAP.md).
