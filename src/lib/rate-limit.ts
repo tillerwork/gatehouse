@@ -35,7 +35,11 @@ export type RateLimitRule = {
 /**
  * The limit for every auth endpoint without a stricter rule. Besides the
  * rules below, Better Auth keeps its own built-in 3 per 10 seconds for the
- * other `/sign-in/*` paths (OAuth), `/change-password` and `/change-email`.
+ * other `/sign-in/*` paths (OAuth), `/change-password` and `/change-email`,
+ * and its two-factor plugin adds 3 per 10 seconds for every `/two-factor/*`
+ * path (code checks, enabling, disabling, new backup codes). On top of that,
+ * the plugin locks an account after 10 wrong codes in a row (see
+ * `two-factor.ts`), so guessing codes from many IPs does not work either.
  */
 export const defaultRateLimit = {
   window: 60,

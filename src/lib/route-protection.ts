@@ -14,8 +14,16 @@ export const SIGN_IN_PATH = "/sign-in";
 /** Route prefixes that need a session; each also covers its subpaths. */
 export const PROTECTED_ROUTE_PREFIXES = ["/dashboard", "/settings"] as const;
 
-/** Pages that make no sense once signed in; signed-in users skip them. */
-export const SIGNED_OUT_ONLY_PATHS = ["/sign-in", "/sign-up"] as const;
+/**
+ * Pages that make no sense once signed in; signed-in users skip them.
+ * `/two-factor` is the second sign-in step, which only runs while there is
+ * no session yet (Better Auth holds it back until the code is checked).
+ */
+export const SIGNED_OUT_ONLY_PATHS = [
+  "/sign-in",
+  "/sign-up",
+  "/two-factor",
+] as const;
 
 /** What the proxy should do with a request. */
 export type RouteDecision =
@@ -37,7 +45,7 @@ export function isProtectedPath(pathname: string): boolean {
   );
 }
 
-/** True for the sign-in and sign-up pages (with or without a trailing `/`). */
+/** True for the sign-in, sign-up and two-factor pages (with or without a trailing `/`). */
 export function isSignedOutOnlyPath(pathname: string): boolean {
   const path =
     pathname.length > 1 && pathname.endsWith("/")
@@ -62,10 +70,10 @@ export function signInRedirect(path: string): string {
  *
  * - No session cookie on a protected route: redirect to
  *   `/sign-in?callbackURL=<path>` so the user comes back after signing in.
- * - Session cookie on `/sign-in` or `/sign-up`: redirect to the request's
- *   `callbackURL` if it is a safe relative path, otherwise `/dashboard`. An
- *   absolute or protocol-relative `callbackURL` never becomes the redirect
- *   target, so this cannot be used as an open redirect.
+ * - Session cookie on `/sign-in`, `/sign-up` or `/two-factor`: redirect to
+ *   the request's `callbackURL` if it is a safe relative path, otherwise
+ *   `/dashboard`. An absolute or protocol-relative `callbackURL` never
+ *   becomes the redirect target, so this cannot be used as an open redirect.
  * - Anything else continues.
  *
  * This is optimistic: the cookie is not validated here, so a forged or

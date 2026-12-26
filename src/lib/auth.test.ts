@@ -63,6 +63,7 @@ describe("auth migrations", () => {
       "account",
       "rate_limit",
       "session",
+      "two_factor",
       "user",
       "verification",
     ]);

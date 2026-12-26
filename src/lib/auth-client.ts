@@ -1,11 +1,19 @@
+import { twoFactorClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 
 /**
  * The one Better Auth client, for client components (`useSession`,
- * `signIn`, `signOut`, ...). Server code uses `getSession()` from
- * `@/lib/session` instead.
+ * `signIn`, `signOut`, `twoFactor`, ...). Server code uses `getSession()`
+ * from `@/lib/session` instead.
  *
  * No `baseURL` is set: the auth API is served by this same app under
  * `/api/auth`, so the client calls the origin of the page it runs on.
+ *
+ * `twoFactorClient` adds `authClient.twoFactor.*`. It is given no redirect
+ * option: the sign-in form sees `twoFactorRedirect` in the answer and moves
+ * to `/two-factor` itself with the router, keeping the `callbackURL` (see
+ * `twoFactorPageURL`), instead of a full page load.
  */
-export const authClient = createAuthClient();
+export const authClient = createAuthClient({
+  plugins: [twoFactorClient()],
+});

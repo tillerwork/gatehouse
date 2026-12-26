@@ -34,10 +34,12 @@ describe("isProtectedPath", () => {
 });
 
 describe("isSignedOutOnlyPath", () => {
-  it("covers the sign-in and sign-up pages", () => {
+  it("covers the sign-in, sign-up and two-factor pages", () => {
     expect(isSignedOutOnlyPath("/sign-in")).toBe(true);
     expect(isSignedOutOnlyPath("/sign-in/")).toBe(true);
     expect(isSignedOutOnlyPath("/sign-up")).toBe(true);
+    expect(isSignedOutOnlyPath("/two-factor")).toBe(true);
+    expect(isSignedOutOnlyPath("/two-factor/")).toBe(true);
   });
 
   it("leaves the other auth pages alone", () => {

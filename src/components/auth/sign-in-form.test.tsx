@@ -228,4 +228,43 @@ describe("SignInForm", () => {
 
     await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
   });
+
+  it("sends a user with 2FA on to the code step, keeping the callbackURL", async () => {
+    window.history.replaceState({}, "", "/sign-in?callbackURL=%2Fsettings");
+    signInEmail.mockResolvedValue({
+      data: { twoFactorRedirect: true, twoFactorMethods: ["totp"] },
+      error: null,
+    });
+    const { user, email, password, submit } = setup();
+
+    await user.type(email, "person@example.com");
+    await user.type(password, "secret password");
+    await user.click(submit);
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/two-factor?callbackURL=%2Fsettings"),
+    );
+    expect(push).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not carry an unsafe callbackURL into the code step", async () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/sign-in?callbackURL=https%3A%2F%2Fevil.example",
+    );
+    signInEmail.mockResolvedValue({
+      data: { twoFactorRedirect: true, twoFactorMethods: ["totp"] },
+      error: null,
+    });
+    const { user, email, password, submit } = setup();
+
+    await user.type(email, "person@example.com");
+    await user.type(password, "secret password");
+    await user.click(submit);
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/two-factor?callbackURL=%2Fdashboard"),
+    );
+  });
 });

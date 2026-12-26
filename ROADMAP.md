@@ -31,7 +31,7 @@ Each line is one GitHub issue and one pull request, done roughly in order. Tick 
 
 - [x] Rate limiting for auth endpoints
 - [x] Secure session and cookie settings, trusted origins
-- [ ] Two-factor authentication (TOTP) with backup codes
+- [x] Two-factor authentication (TOTP) with backup codes
 - [ ] Active sessions page with revoke
 - [ ] Delete account with confirmation
 
