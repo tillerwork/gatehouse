@@ -1,4 +1,7 @@
-import { twoFactorClient } from "better-auth/client/plugins";
+import {
+  organizationClient,
+  twoFactorClient,
+} from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 
 /**
@@ -13,7 +16,12 @@ import { createAuthClient } from "better-auth/react";
  * option: the sign-in form sees `twoFactorRedirect` in the answer and moves
  * to `/two-factor` itself with the router, keeping the `callbackURL` (see
  * `twoFactorPageURL`), instead of a full page load.
+ *
+ * `organizationClient` adds `authClient.organization.*` and the
+ * `useListOrganizations` hook. Setting the active organization refreshes
+ * `useSession`, whose `session.activeOrganizationId` says which one is
+ * active (see `organizations.ts`).
  */
 export const authClient = createAuthClient({
-  plugins: [twoFactorClient()],
+  plugins: [twoFactorClient(), organizationClient()],
 });

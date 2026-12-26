@@ -61,6 +61,9 @@ describe("auth migrations", () => {
 
     expect(result.rows.map((row) => row.name)).toEqual([
       "account",
+      "invitation",
+      "member",
+      "organization",
       "rate_limit",
       "session",
       "two_factor",

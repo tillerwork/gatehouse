@@ -9,6 +9,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   account as accountTable,
+  member as memberTable,
+  organization as organizationTable,
   session as sessionTable,
   user as userTable,
 } from "@/lib/db/schema";
@@ -52,6 +54,8 @@ const { default: SecuritySettingsPage } =
   await import("./settings/security/page");
 const { default: SessionsSettingsPage } =
   await import("./settings/sessions/page");
+const { default: OrganizationsSettingsPage } =
+  await import("./settings/organizations/page");
 const { RequireSession } = await import("@/components/require-session");
 const { createTestAuth, createTestSession } =
   await import("@/lib/auth-test-utils");
@@ -127,6 +131,11 @@ const routes = [
     path: "/settings/sessions",
     layout: sessionGate(SettingsLayout({ children: <p>secret</p>, params })),
     page: () => SessionsSettingsPage(),
+  },
+  {
+    path: "/settings/organizations",
+    layout: sessionGate(SettingsLayout({ children: <p>secret</p>, params })),
+    page: () => OrganizationsSettingsPage(),
   },
 ];
 
@@ -357,6 +366,80 @@ describe("page content", () => {
     expect(html).toContain(`Type ${email} to confirm`);
     expect(html).not.toContain('id="delete-account-password"');
     expect(html).toContain("You sign in with GitHub or Google only");
+  });
+
+  it("settings links to the organizations page", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SettingsPage());
+
+    expect(html).toContain('href="/settings/organizations"');
+  });
+
+  it("the organizations page lists only the user's organizations, active one marked", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    const stranger = await createTestSession(database(), {
+      email: `eve-${crypto.randomUUID()}@example.test`,
+    });
+    const tag = crypto.randomUUID().slice(0, 8);
+    const orgs = [
+      { name: "Acme", owner: login.user.id, at: 1 },
+      { name: "Globex", owner: login.user.id, at: 2 },
+      { name: "Initech", owner: stranger.user.id, at: 3 },
+    ].map(({ name, owner, at }) => ({
+      id: crypto.randomUUID(),
+      name,
+      owner,
+      slug: `${name.toLowerCase()}-${tag}`,
+      createdAt: new Date(Date.UTC(2026, 0, at)),
+    }));
+    for (const org of orgs) {
+      await database().insert(organizationTable).values({
+        id: org.id,
+        name: org.name,
+        slug: org.slug,
+        createdAt: org.createdAt,
+      });
+      await database().insert(memberTable).values({
+        id: crypto.randomUUID(),
+        organizationId: org.id,
+        userId: org.owner,
+        role: "owner",
+        createdAt: org.createdAt,
+      });
+    }
+    await database()
+      .update(sessionTable)
+      .set({ activeOrganizationId: orgs[1].id })
+      .where(eq(sessionTable.id, login.session.id));
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await OrganizationsSettingsPage());
+
+    expect(html).toContain("Organizations");
+    expect(html.indexOf("Acme")).toBeLessThan(html.indexOf("Globex"));
+    expect(html).not.toContain("Initech");
+    expect(html).toMatch(/aria-current="true"[^]*?Globex[^]*?>Active</);
+    expect(html).toContain('aria-label="Switch to Acme"');
+    expect(html).not.toContain('aria-label="Switch to Globex"');
+    expect(html).toContain("Create an organization");
+  });
+
+  it("the organizations page invites a user without organizations to create one", async () => {
+    const login = await createTestSession(database(), {
+      email: `new-${crypto.randomUUID()}@example.test`,
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await OrganizationsSettingsPage());
+
+    expect(html).toContain("You are not in any organization yet.");
+    expect(html).toContain("Create an organization");
   });
 
   it("settings links to the sessions page", async () => {

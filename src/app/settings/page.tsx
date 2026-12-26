@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DeleteAccountForm } from "@/components/settings/delete-account-form";
+import { ORGANIZATIONS_SETTINGS_PATH } from "@/lib/organizations";
 import { getLinkedAccounts, requireSession } from "@/lib/session";
 import { siteConfig } from "@/lib/site";
 
@@ -48,6 +49,17 @@ export default async function SettingsPage() {
               <span className="font-medium">Sessions</span>
               <span className="text-sm text-zinc-600 dark:text-zinc-400">
                 See where you are signed in and sign out other devices.
+              </span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              href={ORGANIZATIONS_SETTINGS_PATH}
+              className="flex flex-col gap-1 rounded-lg border border-zinc-200 p-4 hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:outline-none dark:border-zinc-800 dark:hover:bg-zinc-900"
+            >
+              <span className="font-medium">Organizations</span>
+              <span className="text-sm text-zinc-600 dark:text-zinc-400">
+                Create organizations and switch between them.
               </span>
             </Link>
           </li>

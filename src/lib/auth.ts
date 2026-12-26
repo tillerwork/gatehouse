@@ -2,7 +2,7 @@ import "server-only";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
-import { twoFactor } from "better-auth/plugins";
+import { organization, twoFactor } from "better-auth/plugins";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
@@ -14,6 +14,7 @@ import {
 import { env } from "@/lib/env";
 import { mailer as appMailer, type Mailer, type MailMessage } from "@/lib/mail";
 import { passwordResetEmail, verificationEmail } from "@/lib/mail/templates";
+import { organizationPluginOptions } from "@/lib/organization-plugin";
 import { passwordPolicy } from "@/lib/password-policy";
 import {
   RESET_PASSWORD_TOKEN_TTL_SECONDS,
@@ -190,6 +191,11 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   flow and the options are described in `two-factor.ts`. Its endpoints
  *   (`/two-factor/*`) have Better Auth's built-in rate limit of 3 requests
  *   per 10 seconds per IP (see `rate-limit.ts`).
+ * - `organization`: users create organizations and work in one at a time.
+ *   The creator becomes the owner, slugs are unique, and the active
+ *   organization is stored on the session (`activeOrganizationId`). The
+ *   flow is described in `organizations.ts`, the options in
+ *   `organization-plugin.ts`.
  * - `nextCookies`: lets server actions set auth cookies.
  */
 export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
@@ -197,6 +203,7 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
     ...authOptions(database, deps),
     plugins: [
       twoFactor(twoFactorPluginOptions(siteConfig.name)),
+      organization(organizationPluginOptions()),
       // Must stay the last plugin.
       nextCookies(),
     ],

@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { OrganizationSwitcher } from "@/components/organizations/organization-switcher";
 import { UserMenu } from "@/components/user-menu";
 import { authClient } from "@/lib/auth-client";
 import { siteConfig } from "@/lib/site";
 
 /**
  * The header on every page: the site name, and either a "Sign in" link or
- * the signed-in user's menu.
+ * the signed-in user's organization switcher and menu.
  *
  * It reads the session on the client with `useSession()` rather than on the
  * server, so it updates as soon as the user signs in or out (Better Auth
@@ -38,7 +39,16 @@ type HeaderAccountProps = {
 };
 
 function HeaderAccount({ session, isPending }: HeaderAccountProps) {
-  if (session?.user) return <UserMenu user={session.user} />;
+  if (session?.user) {
+    return (
+      <div className="flex items-center gap-2">
+        <OrganizationSwitcher
+          activeOrganizationId={session.session.activeOrganizationId}
+        />
+        <UserMenu user={session.user} />
+      </div>
+    );
+  }
   if (isPending) {
     // Same size as the menu button, so the header does not shift on load.
     return (
