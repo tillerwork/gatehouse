@@ -50,8 +50,11 @@ const { default: SettingsLayout } = await import("./settings/layout");
 const { default: SettingsPage } = await import("./settings/page");
 const { default: SecuritySettingsPage } =
   await import("./settings/security/page");
+const { default: SessionsSettingsPage } =
+  await import("./settings/sessions/page");
 const { RequireSession } = await import("@/components/require-session");
-const { createTestSession } = await import("@/lib/auth-test-utils");
+const { createTestAuth, createTestSession } =
+  await import("@/lib/auth-test-utils");
 
 function database(): TestDb {
   if (!testDb.current) throw new Error("test database was not created");
@@ -119,6 +122,11 @@ const routes = [
     path: "/settings/security",
     layout: sessionGate(SettingsLayout({ children: <p>secret</p>, params })),
     page: () => SecuritySettingsPage(),
+  },
+  {
+    path: "/settings/sessions",
+    layout: sessionGate(SettingsLayout({ children: <p>secret</p>, params })),
+    page: () => SessionsSettingsPage(),
   },
 ];
 
@@ -315,5 +323,65 @@ describe("page content", () => {
     expect(html).toMatch(/Status: <\/span><span>On<\/span>/);
     expect(html).toContain("Make new backup codes");
     expect(html).toContain("Turn off two-factor authentication");
+  });
+
+  it("settings links to the sessions page", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SettingsPage());
+
+    expect(html).toContain('href="/settings/sessions"');
+  });
+
+  it("the sessions page lists the user's sessions with this device marked", async () => {
+    const current = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    const { test } = await createTestAuth(database()).$context;
+    const phone = await test.login({ userId: current.user.id });
+    const stranger = await createTestSession(database(), {
+      email: `eve-${crypto.randomUUID()}@example.test`,
+    });
+    await database()
+      .update(sessionTable)
+      .set({
+        userAgent:
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+      })
+      .where(eq(sessionTable.id, phone.session.id));
+    requestHeaders.current = current.headers;
+
+    const html = renderToStaticMarkup(await SessionsSettingsPage());
+
+    expect(html).toContain(
+      "You are signed in on this device and 1 other session.",
+    );
+    expect(html.match(/data-session="current"/g)).toHaveLength(1);
+    expect(html.match(/data-session="other"/g)).toHaveLength(1);
+    expect(html).toContain("This device");
+    expect(html).toContain("Safari on iOS");
+    expect(html).toContain("Sign out all other sessions");
+    expect(html).not.toContain(current.token);
+    expect(html).not.toContain(phone.token);
+    expect(html).not.toContain(stranger.session.id);
+  });
+
+  it("the sessions page asks an old session to sign in again", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    await database()
+      .update(sessionTable)
+      .set({ createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) })
+      .where(eq(sessionTable.id, login.session.id));
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SessionsSettingsPage());
+
+    expect(html).toContain("sign out and sign in again");
+    expect(html).not.toContain("data-session=");
   });
 });
