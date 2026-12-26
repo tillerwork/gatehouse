@@ -6,6 +6,7 @@ import { twoFactor } from "better-auth/plugins";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import { requirePasswordToDeleteAccount } from "@/lib/delete-account-guard";
 import {
   VERIFICATION_TOKEN_TTL_SECONDS,
   withVerifyEmailCallback,
@@ -96,6 +97,13 @@ export type AuthDeps = {
  * all server instances share them, and stricter limits for email sign-in,
  * sign-up, password reset requests and verification resends. The numbers
  * live in `rate-limit.ts`.
+ *
+ * Users can delete their account (`user.deleteUser`). Better Auth asks for
+ * the password, or a fresh session from users who sign in with GitHub or
+ * Google only; `requirePasswordToDeleteAccount` makes the password required
+ * whenever the account has one. Deleting the user removes their sessions,
+ * linked accounts and two-factor data and clears the session cookie. The
+ * flow is described in `delete-account.ts`.
  */
 export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
   const mailer = deps.mailer ?? appMailer;
@@ -152,6 +160,12 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
       },
     },
     socialProviders: socialProvidersFrom(env),
+    user: {
+      deleteUser: { enabled: true },
+    },
+    hooks: {
+      before: requirePasswordToDeleteAccount,
+    },
     rateLimit: rateLimitOptions,
     session: sessionOptions,
     trustedOrigins: env.BETTER_AUTH_TRUSTED_ORIGINS,

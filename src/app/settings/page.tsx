@@ -1,14 +1,23 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requireSession } from "@/lib/session";
+import { DeleteAccountForm } from "@/components/settings/delete-account-form";
+import { getLinkedAccounts, requireSession } from "@/lib/session";
 import { siteConfig } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: `Settings · ${siteConfig.name}`,
 };
 
+/**
+ * The settings index: links to each settings page, and the danger zone at
+ * the bottom, where users delete their account (see `DeleteAccountForm`).
+ */
 export default async function SettingsPage() {
   const { user } = await requireSession({ callbackURL: "/settings" });
+  const accounts = await getLinkedAccounts();
+  const hasPassword = accounts.some(
+    (account) => account.providerId === "credential",
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -57,6 +66,7 @@ export default async function SettingsPage() {
           </li>
         </ul>
       </nav>
+      <DeleteAccountForm email={user.email} hasPassword={hasPassword} />
     </div>
   );
 }
