@@ -10,6 +10,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   account as accountTable,
   session as sessionTable,
+  user as userTable,
 } from "@/lib/db/schema";
 import type { TestDb } from "@/lib/db/test-utils";
 import { SESSION_COOKIE_NAME } from "@/lib/session-policy";
@@ -32,6 +33,13 @@ vi.mock("@/lib/db", async () => {
   return { db: testDb.current };
 });
 
+// Client components on these pages call `useRouter`, which needs a mounted
+// App Router; `redirect` (used by `requireSession`) stays the real one.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+
 vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3000");
 vi.stubEnv("BETTER_AUTH_SECRET", "protected-routes-secret-".padEnd(48, "x"));
 vi.stubEnv("DATABASE_URL", "postgres://app:pw@db.example.test:5432/app");
@@ -40,6 +48,8 @@ const { default: DashboardLayout } = await import("./dashboard/layout");
 const { default: DashboardPage } = await import("./dashboard/page");
 const { default: SettingsLayout } = await import("./settings/layout");
 const { default: SettingsPage } = await import("./settings/page");
+const { default: SecuritySettingsPage } =
+  await import("./settings/security/page");
 const { RequireSession } = await import("@/components/require-session");
 const { createTestSession } = await import("@/lib/auth-test-utils");
 
@@ -105,6 +115,11 @@ const routes = [
     layout: sessionGate(SettingsLayout({ children: <p>secret</p>, params })),
     page: () => SettingsPage(),
   },
+  {
+    path: "/settings/security",
+    layout: sessionGate(SettingsLayout({ children: <p>secret</p>, params })),
+    page: () => SecuritySettingsPage(),
+  },
 ];
 
 beforeEach(() => {
@@ -118,9 +133,13 @@ afterAll(async () => {
 
 describe.each(routes)("$path", ({ path, layout, page }) => {
   const signInURL = `/sign-in?callbackURL=${encodeURIComponent(path)}`;
+  // Every page under /settings shares the layout, which returns to /settings.
+  const layoutSignInURL = `/sign-in?callbackURL=${encodeURIComponent(
+    path.startsWith("/settings") ? "/settings" : path,
+  )}`;
 
   it("the layout redirects a signed-out visitor to sign in", async () => {
-    await expect(redirectTarget(layout())).resolves.toBe(signInURL);
+    await expect(redirectTarget(layout())).resolves.toBe(layoutSignInURL);
   });
 
   it("the page redirects a signed-out visitor too", async () => {
@@ -133,7 +152,7 @@ describe.each(routes)("$path", ({ path, layout, page }) => {
       cookie: `${SESSION_COOKIE_NAME}=made-up.forged-signature`,
     });
 
-    await expect(redirectTarget(layout())).resolves.toBe(signInURL);
+    await expect(redirectTarget(layout())).resolves.toBe(layoutSignInURL);
     await expect(redirectTarget(page())).resolves.toBe(signInURL);
   });
 
@@ -145,7 +164,7 @@ describe.each(routes)("$path", ({ path, layout, page }) => {
       .where(eq(sessionTable.id, login.session.id));
     requestHeaders.current = login.headers;
 
-    await expect(redirectTarget(layout())).resolves.toBe(signInURL);
+    await expect(redirectTarget(layout())).resolves.toBe(layoutSignInURL);
     await expect(redirectTarget(page())).resolves.toBe(signInURL);
   });
 
@@ -234,5 +253,67 @@ describe("page content", () => {
 
     expect(html).toContain("Settings");
     expect(html).toContain(email);
+  });
+
+  it("settings links to two-factor authentication with its status", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SettingsPage());
+
+    expect(html).toContain('href="/settings/security"');
+    expect(html).toContain("Off. Ask for a code from an app when you sign in.");
+  });
+
+  it("security settings offer to turn 2FA on to a user with a password", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    await database().insert(accountTable).values({
+      id: crypto.randomUUID(),
+      accountId: login.user.id,
+      providerId: "credential",
+      userId: login.user.id,
+      password: "hashed-password-value",
+      updatedAt: new Date(),
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SecuritySettingsPage());
+
+    expect(html).toContain("Two-factor authentication");
+    expect(html).toMatch(/Status: <\/span><span>Off<\/span>/);
+    expect(html).toContain("Turn on two-factor authentication");
+  });
+
+  it("security settings explain that 2FA needs a password", async () => {
+    const login = await createTestSession(database(), {
+      email: `oauth-${crypto.randomUUID()}@example.test`,
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SecuritySettingsPage());
+
+    expect(html).not.toContain("Turn on two-factor authentication");
+    expect(html).toContain("you sign in with GitHub or Google only");
+  });
+
+  it("security settings show 2FA as on, with codes and turn-off actions", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    await database()
+      .update(userTable)
+      .set({ twoFactorEnabled: true })
+      .where(eq(userTable.id, login.user.id));
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SecuritySettingsPage());
+
+    expect(html).toMatch(/Status: <\/span><span>On<\/span>/);
+    expect(html).toContain("Make new backup codes");
+    expect(html).toContain("Turn off two-factor authentication");
   });
 });

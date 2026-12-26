@@ -9,6 +9,9 @@ import ForgotPasswordPage, {
 import ResetPasswordPage, {
   metadata as resetPasswordMetadata,
 } from "./reset-password/page";
+import TwoFactorPage, {
+  metadata as twoFactorMetadata,
+} from "./two-factor/page";
 import VerifyEmailPage, {
   metadata as verifyEmailMetadata,
 } from "./verify-email/page";
@@ -51,6 +54,24 @@ describe("sign-in page", () => {
         .getByRole("link", { name: "Forgot your password?" })
         .getAttribute("href"),
     ).toBe("/forgot-password");
+  });
+});
+
+describe("two-factor page", () => {
+  it("has a heading, the code field and a backup-code option", () => {
+    render(<TwoFactorPage />);
+
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Two-factor authentication",
+    );
+    expect(screen.getByLabelText("Authentication code")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Verify" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Use a backup code" }),
+    ).toBeTruthy();
+    expect(twoFactorMetadata.title).toBe(
+      "Two-factor authentication · Gatehouse",
+    );
   });
 });
 
@@ -146,6 +167,7 @@ describe("form accessibility", () => {
     ["verify email", VerifyEmailPage],
     ["forgot password", ForgotPasswordPage],
     ["reset password", ResetPasswordPage],
+    ["two-factor", TwoFactorPage],
   ])("every input on the %s page has a label", async (_name, Page) => {
     search = new URLSearchParams("token=tok123");
     const { container } = render(<Page />);
