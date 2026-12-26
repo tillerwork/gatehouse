@@ -108,6 +108,125 @@ export async function unlinkProvider(
   return "unlinked";
 }
 
+/**
+ * One signed-in session of the current user, as `/settings/sessions` shows
+ * it. The session token is left out on purpose: it is what the session
+ * cookie carries, so it never leaves the server.
+ */
+export type ActiveSession = {
+  /** The session row's id; `revokeSessionById` takes it. */
+  id: string;
+  /** The browser's user agent when the session was made, if known. */
+  userAgent: string | null;
+  /** When the user signed in. */
+  createdAt: Date;
+  /** When the session was last extended (Better Auth's `updatedAt`). */
+  updatedAt: Date;
+  /** True for the session of the request itself ("this device"). */
+  current: boolean;
+};
+
+/**
+ * What `listActiveSessions` found. `not-fresh` means Better Auth wants a
+ * recent sign-in (within the session's `freshAge`, one day) before it lists
+ * where else the user is signed in.
+ */
+export type ActiveSessionsResult =
+  { status: "ok"; sessions: ActiveSession[] } | { status: "not-fresh" };
+
+/**
+ * The signed-in user's unexpired sessions, this device first and then the
+ * newest first. Throws `UnauthorizedError` when nobody is signed in.
+ *
+ * Better Auth lists only the session user's own sessions, so a request can
+ * never see someone else's. Tokens stay on the server: see `ActiveSession`.
+ */
+export async function listActiveSessions(): Promise<ActiveSessionsResult> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+
+  let sessions;
+  try {
+    sessions = await auth.api.listSessions({ headers: await headers() });
+  } catch (error) {
+    if (authErrorCode(error) === "SESSION_NOT_FRESH") {
+      return { status: "not-fresh" };
+    }
+    throw error;
+  }
+
+  const currentToken = session.session.token;
+  return {
+    status: "ok",
+    sessions: sessions
+      .map((item) => ({
+        id: item.id,
+        userAgent: item.userAgent ?? null,
+        createdAt: new Date(item.createdAt),
+        updatedAt: new Date(item.updatedAt),
+        current: item.token === currentToken,
+      }))
+      .sort(
+        (a, b) =>
+          Number(b.current) - Number(a.current) ||
+          b.createdAt.getTime() - a.createdAt.getTime(),
+      ),
+  };
+}
+
+/**
+ * What `revokeSessionById` did: `revoked`, or why it refused. `current`
+ * means the id is this request's own session (signing out does that), and
+ * `not-found` that no session of this user has the id.
+ */
+export type RevokeSessionOutcome =
+  "revoked" | "current" | "not-found" | "not-fresh";
+
+/**
+ * Ends one of the signed-in user's other sessions: that device is signed
+ * out on its next request. Throws `UnauthorizedError` when nobody is signed
+ * in.
+ *
+ * The id is looked up among the user's own sessions (`listSessions`), so an
+ * id from another user's session is `not-found` and is never revoked.
+ * Better Auth checks the owner again before it deletes the session.
+ */
+export async function revokeSessionById(
+  sessionId: string,
+): Promise<RevokeSessionOutcome> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+  const requestHeaders = await headers();
+
+  let sessions;
+  try {
+    sessions = await auth.api.listSessions({ headers: requestHeaders });
+  } catch (error) {
+    if (authErrorCode(error) === "SESSION_NOT_FRESH") return "not-fresh";
+    throw error;
+  }
+
+  const target = sessions.find((item) => item.id === sessionId);
+  if (!target) return "not-found";
+  if (target.token === session.session.token) return "current";
+
+  await auth.api.revokeSession({
+    headers: requestHeaders,
+    body: { token: target.token },
+  });
+  return "revoked";
+}
+
+/**
+ * Ends every session of the signed-in user except this one, so every other
+ * device is signed out. Throws `UnauthorizedError` when nobody is signed in.
+ */
+export async function revokeOtherSessions(): Promise<void> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+  await auth.api.revokeOtherSessions({ headers: await headers() });
+}
+
 export type RequireSessionOptions = {
   /**
    * Where to send the user after they sign in, such as `/settings`. Must be
