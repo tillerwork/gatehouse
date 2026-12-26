@@ -325,6 +325,40 @@ describe("page content", () => {
     expect(html).toContain("Turn off two-factor authentication");
   });
 
+  it("settings has a danger zone that asks a password user for both", async () => {
+    const email = `ada-${crypto.randomUUID()}@example.test`;
+    const login = await createTestSession(database(), { email });
+    await database().insert(accountTable).values({
+      id: crypto.randomUUID(),
+      accountId: login.user.id,
+      providerId: "credential",
+      userId: login.user.id,
+      password: "hashed-password-value",
+      updatedAt: new Date(),
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SettingsPage());
+
+    expect(html).toContain("Danger zone");
+    expect(html).toContain(`Type ${email} to confirm`);
+    expect(html).toContain('id="delete-account-password"');
+    expect(html).toContain("Delete my account");
+    expect(html).not.toContain("hashed-password-value");
+  });
+
+  it("settings danger zone needs no password from a GitHub/Google-only user", async () => {
+    const email = `oauth-${crypto.randomUUID()}@example.test`;
+    const login = await createTestSession(database(), { email });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SettingsPage());
+
+    expect(html).toContain(`Type ${email} to confirm`);
+    expect(html).not.toContain('id="delete-account-password"');
+    expect(html).toContain("You sign in with GitHub or Google only");
+  });
+
   it("settings links to the sessions page", async () => {
     const login = await createTestSession(database(), {
       email: `ada-${crypto.randomUUID()}@example.test`,

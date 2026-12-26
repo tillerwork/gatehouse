@@ -56,6 +56,9 @@ function bodyFor(path: RateLimitedPath, email = newEmail()) {
       return { email, redirectTo: "/reset-password" };
     case "/send-verification-email":
       return { email };
+    case "/delete-user":
+      // Signed out, so each request is answered 401 after it is counted.
+      return { password: PASSWORD };
   }
 }
 
@@ -145,8 +148,9 @@ describe("rate limit settings", () => {
     expect(context.rateLimit.storage).toBe("database");
   });
 
-  it("have stricter rules for sign-in, sign-up, reset and verification", () => {
+  it("have stricter rules for sign-in, sign-up, reset, verification and account deletion", () => {
     expect(Object.keys(authRateLimitRules).sort()).toEqual([
+      "/delete-user",
       "/request-password-reset",
       "/send-verification-email",
       "/sign-in/email",
