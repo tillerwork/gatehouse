@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { auth } from "@/lib/auth";
+import type { OrganizationSummary } from "@/lib/organizations";
 import { SIGN_IN_PATH, signInRedirect } from "@/lib/route-protection";
 import { unlinkDecision } from "@/lib/sign-in-methods";
 
@@ -52,6 +53,42 @@ export const getLinkedAccounts = cache(async (): Promise<LinkedAccount[]> => {
     providerId,
     createdAt: new Date(createdAt),
   }));
+});
+
+/**
+ * One organization the signed-in user is a member of, as pages show it.
+ * `active` marks the session's active organization.
+ */
+export type UserOrganization = OrganizationSummary & {
+  createdAt: Date;
+  active: boolean;
+};
+
+/**
+ * The organizations the current request's user belongs to, oldest first, or
+ * `[]` when nobody is signed in. Better Auth looks them up through the
+ * session user's own memberships (`listOrganizations`), so a request can
+ * never list an organization the user is not a member of.
+ *
+ * Wrapped in React `cache` like `getSession`. Protected pages still call
+ * `requireSession()` first; this does not redirect.
+ */
+export const getOrganizations = cache(async (): Promise<UserOrganization[]> => {
+  const session = await getSession();
+  if (!session) return [];
+  const organizations = await auth.api.listOrganizations({
+    headers: await headers(),
+  });
+  const activeId = session.session.activeOrganizationId ?? null;
+  return organizations
+    .map(({ id, name, slug, createdAt }) => ({
+      id,
+      name,
+      slug,
+      createdAt: new Date(createdAt),
+      active: id === activeId,
+    }))
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 });
 
 /**
