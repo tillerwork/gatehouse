@@ -16,10 +16,12 @@ vi.mock("next/headers", () => ({
 }));
 
 // `redirect` stays real so the redirect can be checked; the client list
-// reads the query string, which needs the App Router outside of tests.
+// reads the query string and the settings page's danger zone uses the
+// router, both of which need the App Router outside of tests.
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 

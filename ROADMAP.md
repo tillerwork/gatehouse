@@ -33,7 +33,7 @@ Each line is one GitHub issue and one pull request, done roughly in order. Tick 
 - [x] Secure session and cookie settings, trusted origins
 - [x] Two-factor authentication (TOTP) with backup codes
 - [x] Active sessions page with revoke
-- [ ] Delete account with confirmation
+- [x] Delete account with confirmation
 
 ## 5. Organizations and roles
 

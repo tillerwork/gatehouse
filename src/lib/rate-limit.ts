@@ -59,6 +59,11 @@ export const authRateLimitRules = {
   "/request-password-reset": { window: 10 * 60, max: 3 },
   /** Verification resends ("Send the link again"): 3 per 10 minutes. */
   "/send-verification-email": { window: 10 * 60, max: 3 },
+  /**
+   * Account deletion checks the password, so it is a way to guess it from a
+   * stolen session: 3 tries a minute.
+   */
+  "/delete-user": { window: 60, max: 3 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitedPath = keyof typeof authRateLimitRules;
