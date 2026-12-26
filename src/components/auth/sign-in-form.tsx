@@ -21,6 +21,7 @@ import {
 } from "@/lib/auth-validation";
 import { VERIFY_EMAIL_PATH } from "@/lib/email-verification";
 import { FORGOT_PASSWORD_PATH } from "@/lib/password-reset";
+import { isTwoFactorRedirect, twoFactorPageURL } from "@/lib/two-factor";
 
 const FIELD_ORDER = ["email", "password"] as const;
 
@@ -54,7 +55,7 @@ export function SignInForm() {
     try {
       // No `callbackURL` is sent: the client would then navigate with a full
       // page load. We navigate ourselves, to an already-sanitized path.
-      const { error } = await authClient.signIn.email({
+      const { data, error } = await authClient.signIn.email({
         email: values.email.trim(),
         password: values.password,
       });
@@ -65,8 +66,15 @@ export function SignInForm() {
         setPending(false);
         return;
       }
+      const callbackURL = callbackURLFromSearch(window.location.search);
       // Stay pending while the next page loads, so the form can't resubmit.
-      router.push(callbackURLFromSearch(window.location.search));
+      if (isTwoFactorRedirect(data)) {
+        // The password was right but 2FA is on: no session yet. The next
+        // step asks for the code, then goes on to the same destination.
+        router.push(twoFactorPageURL(callbackURL));
+        return;
+      }
+      router.push(callbackURL);
     } catch {
       setFormError(authErrorMessage(null));
       setPending(false);
