@@ -19,9 +19,17 @@ vi.mock("next/navigation", () => ({
 
 // The real client would call the network; tests drive its results instead.
 type SessionUser = { name: string; email: string; image?: string | null };
-type SessionState = { data: { user: SessionUser } | null; isPending: boolean };
+type SessionState = {
+  data: {
+    user: SessionUser;
+    session: { activeOrganizationId?: string | null };
+  } | null;
+  isPending: boolean;
+};
+type Organization = { id: string; name: string; slug: string };
 const mocks = vi.hoisted(() => ({
   session: { data: null, isPending: false } as SessionState,
+  organizations: [] as Organization[],
   signOut: vi.fn(),
 }));
 const signOut = mocks.signOut;
@@ -29,6 +37,11 @@ vi.mock("@/lib/auth-client", () => ({
   authClient: {
     useSession: () => mocks.session,
     signOut: (...args: unknown[]) => mocks.signOut(...args),
+    useListOrganizations: () => ({
+      data: mocks.organizations,
+      isPending: false,
+    }),
+    organization: { setActive: vi.fn() },
   },
 }));
 
@@ -36,10 +49,17 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   mocks.session = { data: null, isPending: false };
+  mocks.organizations = [];
 });
 
-function signedIn(user: SessionUser) {
-  mocks.session = { data: { user }, isPending: false } satisfies SessionState;
+function signedIn(
+  user: SessionUser,
+  activeOrganizationId: string | null = null,
+) {
+  mocks.session = {
+    data: { user, session: { activeOrganizationId } },
+    isPending: false,
+  } satisfies SessionState;
 }
 
 const ada = { name: "Ada Lovelace", email: "ada@example.test", image: null };
@@ -106,6 +126,27 @@ describe("SiteHeader", () => {
 
     expect(document.querySelector("img")).toBeNull();
     expect(screen.getByTestId("avatar-initials").textContent).toBe("AL");
+  });
+
+  it("shows no organization switcher for a user without organizations", () => {
+    signedIn(ada);
+    render(<SiteHeader />);
+
+    expect(screen.queryByRole("button", { name: /Organization/ })).toBeNull();
+  });
+
+  it("shows the organization switcher with the active organization", () => {
+    mocks.organizations = [
+      { id: "org-1", name: "Acme", slug: "acme" },
+      { id: "org-2", name: "Globex", slug: "globex" },
+    ];
+    signedIn(ada, "org-2");
+    render(<SiteHeader />);
+
+    expect(
+      screen.getByRole("button", { name: "Organization: Globex" }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Ada Lovelace/ })).toBeTruthy();
   });
 
   it("never renders an unsafe avatar URL", () => {
