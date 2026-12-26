@@ -2,6 +2,7 @@ import "server-only";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
+import { twoFactor } from "better-auth/plugins";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
@@ -21,6 +22,7 @@ import { rateLimitOptions } from "@/lib/rate-limit";
 import { cookieOptions, sessionOptions } from "@/lib/session-policy";
 import { siteConfig } from "@/lib/site";
 import { socialProvidersFrom } from "@/lib/social-providers";
+import { twoFactorPluginOptions } from "@/lib/two-factor";
 
 /**
  * Any Drizzle Postgres database with the app schema: the app's `postgres`
@@ -167,12 +169,23 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
 /**
  * Builds a Better Auth instance on top of the given database. The app uses
  * the single `auth` instance below; tests call this with a PGlite database.
+ *
+ * Plugins:
+ * - `twoFactor`: optional TOTP two-factor authentication with backup codes.
+ *   Users with it on must enter a code after their email and password; the
+ *   flow and the options are described in `two-factor.ts`. Its endpoints
+ *   (`/two-factor/*`) have Better Auth's built-in rate limit of 3 requests
+ *   per 10 seconds per IP (see `rate-limit.ts`).
+ * - `nextCookies`: lets server actions set auth cookies.
  */
 export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
   return betterAuth({
     ...authOptions(database, deps),
-    // Lets server actions set auth cookies; must stay the last plugin.
-    plugins: [nextCookies()],
+    plugins: [
+      twoFactor(twoFactorPluginOptions(siteConfig.name)),
+      // Must stay the last plugin.
+      nextCookies(),
+    ],
   });
 }
 
