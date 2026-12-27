@@ -1,0 +1,25 @@
+# Local Postgres for development: `pnpm db:up` starts it, `pnpm db:seed`
+# applies the migrations and adds demo data.
+# The user, password, database and port match DATABASE_URL in .env.example.
+# They are for local use only, so the port is published on 127.0.0.1 alone.
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: gatehouse
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - gatehouse-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d gatehouse"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  # Keeps the data across `docker compose down`; `docker compose down -v` deletes it.
+  gatehouse-postgres:
