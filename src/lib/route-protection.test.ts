@@ -16,7 +16,9 @@ function signedIn(pathname: string, search = "") {
 }
 
 describe("isProtectedPath", () => {
-  it("covers /dashboard, /settings and /invitations and their subpaths", () => {
+  it("covers /dashboard, /settings, /invitations and /admin and their subpaths", () => {
+    expect(isProtectedPath("/admin")).toBe(true);
+    expect(isProtectedPath("/admin/users")).toBe(true);
     expect(isProtectedPath("/invitations/abc123")).toBe(true);
     expect(isProtectedPath("/invitations")).toBe(true);
     expect(isProtectedPath("/dashboard")).toBe(true);
@@ -30,6 +32,7 @@ describe("isProtectedPath", () => {
     expect(isProtectedPath("/dashboards")).toBe(false);
     expect(isProtectedPath("/settings-help")).toBe(false);
     expect(isProtectedPath("/invitationsx")).toBe(false);
+    expect(isProtectedPath("/administrator")).toBe(false);
     expect(isProtectedPath("/")).toBe(false);
     expect(isProtectedPath("/sign-in")).toBe(false);
     expect(isProtectedPath("/blog/dashboard")).toBe(false);
