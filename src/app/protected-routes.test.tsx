@@ -9,6 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   account as accountTable,
+  invitation as invitationTable,
   member as memberTable,
   organization as organizationTable,
   session as sessionTable,
@@ -56,6 +57,8 @@ const { default: SessionsSettingsPage } =
   await import("./settings/sessions/page");
 const { default: OrganizationsSettingsPage } =
   await import("./settings/organizations/page");
+const { default: InvitationsLayout } = await import("./invitations/layout");
+const { default: InvitationPage } = await import("./invitations/[id]/page");
 const { RequireSession } = await import("@/components/require-session");
 const { createTestAuth, createTestSession } =
   await import("@/lib/auth-test-utils");
@@ -428,6 +431,40 @@ describe("page content", () => {
     expect(html).toContain('aria-label="Switch to Acme"');
     expect(html).not.toContain('aria-label="Switch to Globex"');
     expect(html).toContain("Create an organization");
+    // An owner of the active organization can invite people to it.
+    expect(html).toContain("Invite people to Globex");
+  });
+
+  it("the organizations page hides the invite form from a plain member", async () => {
+    const login = await createTestSession(database(), {
+      email: `mo-${crypto.randomUUID()}@example.test`,
+    });
+    const orgId = crypto.randomUUID();
+    await database()
+      .insert(organizationTable)
+      .values({
+        id: orgId,
+        name: "Hooli",
+        slug: `hooli-${crypto.randomUUID().slice(0, 8)}`,
+        createdAt: new Date(),
+      });
+    await database().insert(memberTable).values({
+      id: crypto.randomUUID(),
+      organizationId: orgId,
+      userId: login.user.id,
+      role: "member",
+      createdAt: new Date(),
+    });
+    await database()
+      .update(sessionTable)
+      .set({ activeOrganizationId: orgId })
+      .where(eq(sessionTable.id, login.session.id));
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await OrganizationsSettingsPage());
+
+    expect(html).toContain("Hooli");
+    expect(html).not.toContain("Invite people");
   });
 
   it("the organizations page invites a user without organizations to create one", async () => {
@@ -500,5 +537,145 @@ describe("page content", () => {
 
     expect(html).toContain("sign out and sign in again");
     expect(html).not.toContain("data-session=");
+  });
+});
+
+describe("/invitations/[id]", () => {
+  /** An organization owned by a new user, with one pending invitation. */
+  async function invitationFor(
+    email: string,
+    { expiresAt = new Date(Date.now() + 60 * 60 * 1000), role = "admin" } = {},
+  ) {
+    const owner = await createTestSession(database(), {
+      email: `owner-${crypto.randomUUID()}@example.test`,
+    });
+    const orgId = crypto.randomUUID();
+    await database()
+      .insert(organizationTable)
+      .values({
+        id: orgId,
+        name: "Acme Labs",
+        slug: `acme-${crypto.randomUUID().slice(0, 8)}`,
+        createdAt: new Date(),
+      });
+    await database().insert(memberTable).values({
+      id: crypto.randomUUID(),
+      organizationId: orgId,
+      userId: owner.user.id,
+      role: "owner",
+      createdAt: new Date(),
+    });
+    const id = crypto.randomUUID();
+    await database().insert(invitationTable).values({
+      id,
+      organizationId: orgId,
+      email,
+      role,
+      status: "pending",
+      expiresAt,
+      inviterId: owner.user.id,
+    });
+    return { id, owner };
+  }
+
+  function page(id: string) {
+    return InvitationPage({
+      params: Promise.resolve({ id }),
+      searchParams: Promise.resolve({}),
+    });
+  }
+
+  it("the layout streams the page behind <Suspense>", () => {
+    const tree = InvitationsLayout({ children: <p>invite</p>, params });
+    expect(renderToStaticMarkup(tree)).toContain("<p>invite</p>");
+  });
+
+  it("redirects a signed-out visitor to sign in and back to the invitation", async () => {
+    await expect(redirectTarget(page("inv-123"))).resolves.toBe(
+      `/sign-in?callbackURL=${encodeURIComponent("/invitations/inv-123")}`,
+    );
+  });
+
+  it("does not trust a forged session cookie", async () => {
+    requestHeaders.current = new Headers({
+      cookie: `${SESSION_COOKIE_NAME}=made-up.forged-signature`,
+    });
+
+    await expect(redirectTarget(page("inv-123"))).resolves.toBe(
+      `/sign-in?callbackURL=${encodeURIComponent("/invitations/inv-123")}`,
+    );
+  });
+
+  it("shows the recipient the organization, role and inviter, with Join and Decline", async () => {
+    const email = `invitee-${crypto.randomUUID()}@example.test`;
+    const login = await createTestSession(database(), { email });
+    const { id, owner } = await invitationFor(email);
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await page(id));
+
+    expect(html).toContain("Join Acme Labs");
+    expect(html).toContain("as Admin");
+    expect(html).toContain(owner.user.email);
+    expect(html).toMatch(/<time dateTime="[^"]+">/);
+    expect(html).toContain(">Decline<");
+  });
+
+  it("tells someone else nothing about the invitation", async () => {
+    const invitedEmail = `invitee-${crypto.randomUUID()}@example.test`;
+    const stranger = await createTestSession(database(), {
+      email: `eve-${crypto.randomUUID()}@example.test`,
+    });
+    const { id } = await invitationFor(invitedEmail);
+    requestHeaders.current = stranger.headers;
+
+    const html = renderToStaticMarkup(await page(id));
+
+    expect(html).toContain("This invitation is for someone else");
+    expect(html).not.toContain("Acme Labs");
+    expect(html).not.toContain(invitedEmail);
+    expect(html).not.toContain(">Decline<");
+  });
+
+  it("refuses an expired invitation", async () => {
+    const email = `late-${crypto.randomUUID()}@example.test`;
+    const login = await createTestSession(database(), { email });
+    const { id } = await invitationFor(email, {
+      expiresAt: new Date(Date.now() - 1_000),
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await page(id));
+
+    expect(html).toContain("This invitation is no longer valid");
+    expect(html).not.toContain("Acme Labs");
+    expect(html).not.toContain(">Decline<");
+  });
+
+  it("refuses an invitation that does not exist", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await page("no-such-invitation"));
+
+    expect(html).toContain("This invitation is no longer valid");
+  });
+
+  it("asks an unverified recipient to verify their email first", async () => {
+    const email = `unverified-${crypto.randomUUID()}@example.test`;
+    const login = await createTestSession(database(), {
+      email,
+      emailVerified: false,
+    });
+    const { id } = await invitationFor(email);
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await page(id));
+
+    expect(html).toContain("Verify your email first");
+    expect(html).not.toContain("Acme Labs");
+    expect(html).not.toContain(">Decline<");
   });
 });

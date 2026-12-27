@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CreateOrganizationForm } from "@/components/organizations/create-organization-form";
+import { InviteMemberForm } from "@/components/organizations/invite-member-form";
 import { OrganizationList } from "@/components/organizations/organization-list";
+import { canInvite } from "@/lib/invitations";
 import { ORGANIZATIONS_SETTINGS_PATH } from "@/lib/organizations";
-import { getOrganizations, requireSession } from "@/lib/session";
+import {
+  getActiveMembership,
+  getOrganizations,
+  requireSession,
+} from "@/lib/session";
 import { siteConfig } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -17,11 +23,23 @@ const linkClass =
  * The user's organizations: the list (with the active one marked and a
  * Switch button on the others) and a form to create a new one. The creator
  * becomes the owner and the new organization the active one; see
- * `organizations.ts`.
+ * `organizations.ts`. Owners and admins of the active organization also get
+ * a form to invite people to it by email (see `invitations.ts`); Better Auth
+ * checks the role again when the invitation is sent.
  */
 export default async function OrganizationsSettingsPage() {
   await requireSession({ callbackURL: ORGANIZATIONS_SETTINGS_PATH });
-  const organizations = await getOrganizations();
+  const [organizations, membership] = await Promise.all([
+    getOrganizations(),
+    getActiveMembership(),
+  ]);
+  const active = organizations.find((org) => org.active);
+  const inviteTo =
+    active &&
+    membership?.organizationId === active.id &&
+    canInvite(membership.role)
+      ? active
+      : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -43,6 +61,12 @@ export default async function OrganizationsSettingsPage() {
           active,
         }))}
       />
+      {inviteTo ? (
+        <InviteMemberForm
+          organizationId={inviteTo.id}
+          organizationName={inviteTo.name}
+        />
+      ) : null}
       <CreateOrganizationForm />
     </div>
   );

@@ -27,6 +27,25 @@ import { socialProvidersFrom } from "@/lib/social-providers";
 import { twoFactorPluginOptions } from "@/lib/two-factor";
 
 /**
+ * Sends an email without awaiting it; a failure is logged with only the kind
+ * of email and who or what it was about (never the body, which may hold a
+ * token).
+ */
+function sendInBackground(
+  mailer: Mailer,
+  message: MailMessage,
+  kind: string,
+  about: string,
+) {
+  void mailer.send(message).catch((error: unknown) => {
+    console.error(
+      `[auth] failed to send the ${kind} email for ${about}:`,
+      error instanceof Error ? error.message : error,
+    );
+  });
+}
+
+/**
  * Any Drizzle Postgres database with the app schema: the app's `postgres`
  * client in production, or a PGlite database from `createTestDb()` in tests.
  */
@@ -34,7 +53,7 @@ export type AuthDb = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /** What an auth instance needs besides its database. Tests pass a memory mailer. */
 export type AuthDeps = {
-  /** Sends verification and password reset emails. Defaults to the app's mailer. */
+  /** Sends verification, password reset and invitation emails. Defaults to the app's mailer. */
   mailer?: Mailer;
 };
 
@@ -109,20 +128,6 @@ export type AuthDeps = {
 export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
   const mailer = deps.mailer ?? appMailer;
 
-  /** Sends without awaiting; logs only the kind of email and the user id. */
-  function sendInBackground(
-    message: MailMessage,
-    kind: string,
-    userId: string,
-  ) {
-    void mailer.send(message).catch((error: unknown) => {
-      console.error(
-        `[auth] failed to send the ${kind} email to user ${userId}:`,
-        error instanceof Error ? error.message : error,
-      );
-    });
-  }
-
   return {
     appName: siteConfig.name,
     baseURL: env.BETTER_AUTH_URL,
@@ -143,7 +148,7 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
           appName: siteConfig.name,
           expiresInSeconds: RESET_PASSWORD_TOKEN_TTL_SECONDS,
         });
-        sendInBackground(message, "password reset", user.id);
+        sendInBackground(mailer, message, "password reset", `user ${user.id}`);
       },
     },
     emailVerification: {
@@ -157,7 +162,7 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
           appName: siteConfig.name,
           expiresInSeconds: VERIFICATION_TOKEN_TTL_SECONDS,
         });
-        sendInBackground(message, "verification", user.id);
+        sendInBackground(mailer, message, "verification", `user ${user.id}`);
       },
     },
     socialProviders: socialProvidersFrom(env),
@@ -195,15 +200,25 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   The creator becomes the owner, slugs are unique, and the active
  *   organization is stored on the session (`activeOrganizationId`). The
  *   flow is described in `organizations.ts`, the options in
- *   `organization-plugin.ts`.
+ *   `organization-plugin.ts`. Owners and admins invite people by email
+ *   (sent through `mailer`, like the other auth emails); see
+ *   `invitations.ts`.
  * - `nextCookies`: lets server actions set auth cookies.
  */
 export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
+  const mailer = deps.mailer ?? appMailer;
   return betterAuth({
     ...authOptions(database, deps),
     plugins: [
       twoFactor(twoFactorPluginOptions(siteConfig.name)),
-      organization(organizationPluginOptions()),
+      organization(
+        organizationPluginOptions({
+          baseURL: env.BETTER_AUTH_URL,
+          appName: siteConfig.name,
+          sendEmail: (message, kind, refId) =>
+            sendInBackground(mailer, message, kind, `invitation ${refId}`),
+        }),
+      ),
       // Must stay the last plugin.
       nextCookies(),
     ],

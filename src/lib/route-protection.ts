@@ -11,8 +11,16 @@ import { DEFAULT_AUTH_REDIRECT, safeCallbackURL } from "@/lib/auth-validation";
 /** Where signed-out visitors are sent when they open a protected page. */
 export const SIGN_IN_PATH = "/sign-in";
 
-/** Route prefixes that need a session; each also covers its subpaths. */
-export const PROTECTED_ROUTE_PREFIXES = ["/dashboard", "/settings"] as const;
+/**
+ * Route prefixes that need a session; each also covers its subpaths.
+ * `/invitations` is here so someone opening an invitation link while signed
+ * out signs in (or signs up) first and then comes back to it.
+ */
+export const PROTECTED_ROUTE_PREFIXES = [
+  "/dashboard",
+  "/settings",
+  "/invitations",
+] as const;
 
 /**
  * Pages that make no sense once signed in; signed-in users skip them.

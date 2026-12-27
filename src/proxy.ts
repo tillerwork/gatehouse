@@ -6,9 +6,9 @@ import { COOKIE_PREFIX } from "@/lib/session-policy";
 /**
  * Optimistic route protection (Next.js 16 `proxy.ts`, formerly middleware).
  *
- * Signed-out visitors are sent from `/dashboard` and `/settings` to
- * `/sign-in?callbackURL=<path>`, and signed-in users skip `/sign-in`,
- * `/sign-up` and `/two-factor`. The rules live in `decideRoute`
+ * Signed-out visitors are sent from `/dashboard`, `/settings` and
+ * `/invitations` to `/sign-in?callbackURL=<path>`, and signed-in users skip
+ * `/sign-in`, `/sign-up` and `/two-factor`. The rules live in `decideRoute`
  * (`src/lib/route-protection.ts`).
  *
  * SECURITY: this check is optimistic. `getSessionCookie` only looks for a
@@ -38,6 +38,7 @@ export const config = {
   matcher: [
     "/dashboard/:path*",
     "/settings/:path*",
+    "/invitations/:path*",
     "/sign-in",
     "/sign-up",
     "/two-factor",

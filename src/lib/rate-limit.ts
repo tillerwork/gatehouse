@@ -64,6 +64,12 @@ export const authRateLimitRules = {
    * stolen session: 3 tries a minute.
    */
   "/delete-user": { window: 60, max: 3 },
+  /**
+   * Invitation emails go to any address an owner or admin types, so a
+   * stolen admin session could flood inboxes: 10 a minute. (Better Auth
+   * also caps an organization at 100 pending invitations.)
+   */
+  "/organization/invite-member": { window: 60, max: 10 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitedPath = keyof typeof authRateLimitRules;
