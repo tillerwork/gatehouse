@@ -18,7 +18,12 @@ vi.mock("next/navigation", () => ({
 }));
 
 // The real client would call the network; tests drive its results instead.
-type SessionUser = { name: string; email: string; image?: string | null };
+type SessionUser = {
+  name: string;
+  email: string;
+  image?: string | null;
+  role?: string | null;
+};
 type SessionState = {
   data: {
     user: SessionUser;
@@ -189,6 +194,24 @@ describe("account menu", () => {
     ).toBe("/settings");
     expect(within(menu).getByRole("button", { name: "Sign out" })).toBeTruthy();
     expect(within(menu).getByText("ada@example.test")).toBeTruthy();
+  });
+
+  it("has no Admin link for a user without the admin role", async () => {
+    const { user, button } = setup();
+    await user.click(button);
+
+    expect(screen.queryByRole("link", { name: "Admin" })).toBeNull();
+  });
+
+  it("links an app admin to the admin area", async () => {
+    signedIn({ ...ada, role: "admin" });
+    const user = userEvent.setup();
+    render(<SiteHeader />);
+    await user.click(screen.getByRole("button", { name: /Ada Lovelace/ }));
+
+    expect(
+      screen.getByRole("link", { name: "Admin" }).getAttribute("href"),
+    ).toBe("/admin");
   });
 
   it("closes on Escape and returns focus to the button", async () => {

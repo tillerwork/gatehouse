@@ -31,6 +31,8 @@ describe("proxy matcher", () => {
     "/settings",
     "/settings/security",
     "/invitations/abc123",
+    "/admin",
+    "/admin/users",
     "/sign-in",
     "/sign-up",
     "/two-factor",
@@ -61,6 +63,13 @@ describe("proxy without a session cookie", () => {
     const url = new URL(location!);
     expect(url.pathname).toBe("/sign-in");
     expect(url.searchParams.get("callbackURL")).toBe("/invitations/inv-123");
+  });
+
+  it("sends /admin to sign-in and back to the admin area", () => {
+    const { location } = run("/admin?q=ada");
+    const url = new URL(location!);
+    expect(url.pathname).toBe("/sign-in");
+    expect(url.searchParams.get("callbackURL")).toBe("/admin?q=ada");
   });
 
   it("keeps the nested path and query in callbackURL", () => {

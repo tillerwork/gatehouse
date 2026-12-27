@@ -15,6 +15,7 @@ A Next.js starter with a complete, tested auth setup built on [Better Auth](http
 - Protected routes and server-side session checks
 - Active session management, account linking, account deletion
 - Organizations, invitations and roles
+- Admin page to list, search, ban and unban users
 - Rate limiting and secure cookie defaults
 
 ## Stack
@@ -97,6 +98,27 @@ callback or redirect URLs only from trusted origins: the origin of
 start with an entry that is not a plain origin (a path, a wildcard, another
 scheme), so a typo cannot trust the wrong site. Do not list `localhost` in
 production.
+
+## Admin area
+
+Users whose app role is `admin` can open `/admin`: every user, newest first,
+searchable by email or name, with a Ban button (a required reason and a
+length of 1, 7 or 30 days, or until unbanned) and an Unban button. Banning
+signs the user out everywhere and stops them from signing in until the ban
+is lifted or expires. Anyone else who opens `/admin` gets a 404.
+
+The app role (`user.role`) is separate from organization roles: owning an
+organization does not make someone an admin. New users get the `user` role,
+and nobody can give themselves or anyone else `admin` from the app. Make
+the first admin directly in the database, after they have signed up:
+
+```sql
+UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
+```
+
+Admins can only list, ban and unban users. Impersonation is turned off, and
+so are creating, deleting and editing users or changing roles. The roles
+live in [`src/lib/admin.ts`](./src/lib/admin.ts).
 
 ## Contributing
 

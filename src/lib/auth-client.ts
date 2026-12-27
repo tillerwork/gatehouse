@@ -1,8 +1,10 @@
 import {
+  adminClient,
   organizationClient,
   twoFactorClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
+import { adminAc, adminRoles } from "@/lib/admin";
 import { ac, roles } from "@/lib/permissions";
 
 /**
@@ -23,7 +25,16 @@ import { ac, roles } from "@/lib/permissions";
  * `useSession`, whose `session.activeOrganizationId` says which one is
  * active (see `organizations.ts`). It gets the same `ac` and `roles` as the
  * server (`permissions.ts`), so `checkRolePermission` agrees with it.
+ *
+ * `adminClient` adds `authClient.admin.*` and the `role` field on the
+ * session user, with the same app roles as the server (`admin.ts`). The
+ * admin page itself works through server actions; the client only reads
+ * `user.role` to decide whether to show the "Admin" link.
  */
 export const authClient = createAuthClient({
-  plugins: [twoFactorClient(), organizationClient({ ac, roles })],
+  plugins: [
+    twoFactorClient(),
+    organizationClient({ ac, roles }),
+    adminClient({ ac: adminAc, roles: adminRoles }),
+  ],
 });

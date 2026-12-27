@@ -1,7 +1,13 @@
 import "server-only";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
+import {
+  ADMIN_PATH,
+  type AdminPermissions,
+  type AdminUserQuery,
+  listUsersQuery,
+} from "@/lib/admin";
 import { auth } from "@/lib/auth";
 import type { OrganizationSummary } from "@/lib/organizations";
 import {
@@ -650,6 +656,189 @@ export async function revokeOtherSessions(): Promise<void> {
   const session = await getSession();
   if (!session) throw new UnauthorizedError();
   await auth.api.revokeOtherSessions({ headers: await headers() });
+}
+
+/**
+ * True when the signed-in user's app role (`user.role`, not an
+ * organization role) grants every permission in `permissions`, such as
+ * `{ user: ["ban"] }`. Better Auth decides it (`userHasPermission`) for the
+ * session user from the roles in `admin.ts`. False when nobody is signed
+ * in.
+ *
+ * The admin page and its server actions call this first; Better Auth checks
+ * the permission again inside every admin endpoint.
+ */
+export async function hasAdminPermission(
+  permissions: AdminPermissions,
+): Promise<boolean> {
+  const session = await getSession();
+  if (!session) return false;
+  try {
+    const result = await auth.api.userHasPermission({
+      headers: await headers(),
+      body: { permissions },
+    });
+    return result.success;
+  } catch (error) {
+    const status = authErrorStatus(error);
+    if (status !== undefined && status < 500) return false;
+    throw error;
+  }
+}
+
+/**
+ * For the admin area's pages and layout: returns the session of a user
+ * whose app role may list users (the `admin` role). Signed-out visitors are
+ * sent to `/sign-in` (see `requireSession`); everyone else gets a 404, so
+ * the admin area does not reveal that it exists.
+ *
+ * `redirect()` and `notFound()` work by throwing, so do not call this inside
+ * a `try` block.
+ */
+export async function requireAdmin(
+  options: RequireSessionOptions = { callbackURL: ADMIN_PATH },
+): Promise<Session> {
+  const session = await requireSession(options);
+  if (!(await hasAdminPermission({ user: ["list"] }))) notFound();
+  return session;
+}
+
+/** One user as the admin list shows them. Never holds tokens or passwords. */
+export type AdminUser = {
+  id: string;
+  name: string;
+  email: string;
+  emailVerified: boolean;
+  /** App role, such as `user` or `admin`; `null` means the default `user`. */
+  role: string | null;
+  banned: boolean;
+  banReason: string | null;
+  banExpires: Date | null;
+  createdAt: Date;
+};
+
+/** One page of users for the admin list, and how many match in all. */
+export type AdminUserPage = { users: AdminUser[]; total: number };
+
+type AdminUserRecord = {
+  id: string;
+  name: string;
+  email: string;
+  emailVerified: boolean;
+  createdAt: Date | string;
+  role?: string | null;
+  banned?: boolean | null;
+  banReason?: string | null;
+  banExpires?: Date | string | null;
+};
+
+function toAdminUser(user: AdminUserRecord): AdminUser {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    emailVerified: user.emailVerified,
+    role: user.role ?? null,
+    banned: user.banned ?? false,
+    banReason: user.banReason ?? null,
+    banExpires: user.banExpires ? new Date(user.banExpires) : null,
+    createdAt: new Date(user.createdAt),
+  };
+}
+
+/**
+ * One page of users for `/admin`, newest first, searched as `query` says
+ * (see `listUsersQuery`). Throws `UnauthorizedError` when nobody is signed
+ * in; Better Auth's `listUsers` answers 403 to anyone without
+ * `user: ["list"]`, which this rethrows.
+ */
+export async function listUsersForAdmin(
+  query: AdminUserQuery,
+): Promise<AdminUserPage> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+  const result = await auth.api.listUsers({
+    headers: await headers(),
+    query: listUsersQuery(query),
+  });
+  return {
+    users: (result.users as AdminUserRecord[]).map(toAdminUser),
+    total: result.total,
+  };
+}
+
+/**
+ * What a ban or unban did: `done`, or why it was refused.
+ * - `not-found`: no user has that id.
+ * - `self`: admins cannot ban themselves.
+ * - `not-allowed`: the user's app role does not allow it.
+ */
+export type AdminUserChangeOutcome =
+  "done" | "not-found" | "self" | "not-allowed";
+
+/** Turns a refusal from an admin endpoint into an outcome, or rethrows. */
+function adminErrorOutcome(error: unknown): AdminUserChangeOutcome {
+  const code = authErrorCode(error);
+  if (code === "USER_NOT_FOUND") return "not-found";
+  if (code === "YOU_CANNOT_BAN_YOURSELF") return "self";
+  const status = authErrorStatus(error);
+  if (status === 401 || status === 403) return "not-allowed";
+  throw error;
+}
+
+/**
+ * Bans a user: Better Auth marks them banned with `reason`, deletes all of
+ * their sessions and refuses new ones until the ban is lifted or, when
+ * `expiresInSeconds` is given, until it expires (`null` never expires).
+ * Throws `UnauthorizedError` when nobody is signed in.
+ *
+ * Better Auth allows it only to roles with `user: ["ban"]` and never lets
+ * an admin ban themselves.
+ */
+export async function banUserAsAdmin(
+  userId: string,
+  reason: string,
+  expiresInSeconds: number | null,
+): Promise<AdminUserChangeOutcome> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+  if (userId === session.user.id) return "self";
+  try {
+    await auth.api.banUser({
+      headers: await headers(),
+      body: {
+        userId,
+        banReason: reason,
+        ...(expiresInSeconds === null
+          ? {}
+          : { banExpiresIn: expiresInSeconds }),
+      },
+    });
+  } catch (error) {
+    return adminErrorOutcome(error);
+  }
+  return "done";
+}
+
+/**
+ * Lifts a user's ban so they can sign in again. Throws `UnauthorizedError`
+ * when nobody is signed in. Better Auth allows it only to roles with
+ * `user: ["ban"]`.
+ */
+export async function unbanUserAsAdmin(
+  userId: string,
+): Promise<AdminUserChangeOutcome> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+  try {
+    await auth.api.unbanUser({
+      headers: await headers(),
+      body: { userId },
+    });
+  } catch (error) {
+    return adminErrorOutcome(error);
+  }
+  return "done";
 }
 
 export type RequireSessionOptions = {

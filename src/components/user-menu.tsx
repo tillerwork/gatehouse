@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { UserAvatar } from "@/components/user-avatar";
+import { ADMIN_PATH, isAppAdmin } from "@/lib/admin";
 import { authClient } from "@/lib/auth-client";
 import { displayName, type DisplayUser } from "@/lib/user-display";
 
@@ -12,13 +13,19 @@ const itemClass =
 
 /**
  * The signed-in user's button in the header and the menu it opens, with
- * links to the dashboard and settings and a sign-out button.
+ * links to the dashboard and settings and a sign-out button. Users with the
+ * app `admin` role also get a link to `/admin` (the page checks the role
+ * again on the server).
  *
  * Built as a disclosure (a button with `aria-expanded` that shows a list of
  * links), which needs no custom arrow-key handling. Escape and a click
  * outside close it.
  */
-export function UserMenu({ user }: { user: DisplayUser }) {
+export function UserMenu({
+  user,
+}: {
+  user: DisplayUser & { role?: string | null };
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -109,6 +116,17 @@ export function UserMenu({ user }: { user: DisplayUser }) {
               Settings
             </Link>
           </li>
+          {isAppAdmin(user.role) ? (
+            <li>
+              <Link
+                href={ADMIN_PATH}
+                className={itemClass}
+                onClick={() => setOpen(false)}
+              >
+                Admin
+              </Link>
+            </li>
+          ) : null}
           <li>
             <button
               type="button"

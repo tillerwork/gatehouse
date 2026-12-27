@@ -2,8 +2,9 @@ import "server-only";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
-import { organization, twoFactor } from "better-auth/plugins";
+import { admin, organization, twoFactor } from "better-auth/plugins";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { adminPluginOptions } from "@/lib/admin-plugin";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import { requirePasswordToDeleteAccount } from "@/lib/delete-account-guard";
@@ -203,6 +204,11 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   `organization-plugin.ts`. Owners and admins invite people by email
  *   (sent through `mailer`, like the other auth emails); see
  *   `invitations.ts`.
+ * - `admin`: app-level administrators (users whose `role` is `admin`) can
+ *   list, search, ban and unban users from `/admin`. Banning ends the
+ *   user's sessions and blocks sign-in until the ban is lifted or expires.
+ *   Impersonation is off. Roles are in `admin.ts`, options in
+ *   `admin-plugin.ts`.
  * - `nextCookies`: lets server actions set auth cookies.
  */
 export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
@@ -219,6 +225,7 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
             sendInBackground(mailer, message, kind, `invitation ${refId}`),
         }),
       ),
+      admin(adminPluginOptions()),
       // Must stay the last plugin.
       nextCookies(),
     ],

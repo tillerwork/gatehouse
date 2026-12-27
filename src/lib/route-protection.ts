@@ -14,12 +14,15 @@ export const SIGN_IN_PATH = "/sign-in";
 /**
  * Route prefixes that need a session; each also covers its subpaths.
  * `/invitations` is here so someone opening an invitation link while signed
- * out signs in (or signs up) first and then comes back to it.
+ * out signs in (or signs up) first and then comes back to it. `/admin`
+ * also needs the app `admin` role, which only the server checks
+ * (`requireAdmin()` in `session.ts`).
  */
 export const PROTECTED_ROUTE_PREFIXES = [
   "/dashboard",
   "/settings",
   "/invitations",
+  "/admin",
 ] as const;
 
 /**
