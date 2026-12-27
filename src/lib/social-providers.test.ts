@@ -12,6 +12,7 @@ const baseEnv: Env = {
   BETTER_AUTH_TRUSTED_ORIGINS: [],
   DATABASE_URL: "postgres://postgres:postgres@localhost:5432/gatehouse",
   MAIL_PROVIDER: "console",
+  E2E_TEST_ENDPOINTS: false,
 };
 
 const withGitHub: Env = {

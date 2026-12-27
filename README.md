@@ -63,6 +63,7 @@ it and run `pnpm db:migrate` instead of `pnpm db:up` and `pnpm db:seed`.
 | `pnpm lint`        | ESLint                                  |
 | `pnpm typecheck`   | TypeScript check                        |
 | `pnpm test`        | Unit and integration tests              |
+| `pnpm test:e2e`    | End-to-end smoke test (Playwright)      |
 | `pnpm format`      | Format with Prettier                    |
 | `pnpm db:up`       | Start the local Postgres in Docker      |
 | `pnpm db:seed`     | Apply migrations and add demo data      |
@@ -145,6 +146,27 @@ UPDATE "user" SET role = 'admin' WHERE email = 'you@example.com';
 Admins can only list, ban and unban users. Impersonation is turned off, and
 so are creating, deleting and editing users or changing roles. The roles
 live in [`src/lib/admin.ts`](./src/lib/admin.ts).
+
+## End-to-end test
+
+`pnpm test:e2e` runs a Playwright smoke test (`e2e/`) in Chromium against a
+production build: it signs up with email and password, opens the
+verification link, signs in, checks the dashboard and signs out. It needs the
+database from `.env.local`, migrated:
+
+```bash
+pnpm db:up && pnpm db:migrate
+pnpm exec playwright install chromium   # once
+pnpm test:e2e                           # runs pnpm build, then pnpm start
+```
+
+The server it starts uses the memory mailer, so no email is sent, and turns
+on the test-only `GET /api/test/mail?to=<email>` endpoint (`E2E_TEST_ENDPOINTS=true`)
+that returns the latest captured email for an address. Without both
+`E2E_TEST_ENDPOINTS=true` and `MAIL_PROVIDER=memory` that endpoint answers
+404, so it never shows mail in a real deployment. Port 3000 must be free; a
+running `pnpm dev` is not reused. CI runs the same test after the build,
+with a Postgres service container.
 
 ## Contributing
 
