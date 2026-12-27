@@ -13,7 +13,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "db:up": "docker compose up -d --wait",
+    "db:seed": "tsx scripts/db-seed.ts"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.31",
@@ -47,6 +49,7 @@
     "prettier": "3.10.3",
     "prettier-plugin-tailwindcss": "0.8.1",
     "tailwindcss": "4.3.3",
+    "tsx": "4.23.16",
     "typescript": "5.9.3",
     "vite-tsconfig-paths": "6.1.1",
     "vitest": "5.1.2"
