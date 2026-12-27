@@ -29,6 +29,13 @@
       "when": 1798326297581,
       "tag": "0003_organizations",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798391095352,
+      "tag": "0004_admin",
+      "breakpoints": true
     }
   ]
 }
