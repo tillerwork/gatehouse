@@ -38,6 +38,7 @@ beforeEach(() => {
     GOOGLE_CLIENT_SECRET: undefined,
     MAIL_PROVIDER: undefined,
     BETTER_AUTH_TRUSTED_ORIGINS: undefined,
+    E2E_TEST_ENDPOINTS: undefined,
   });
 });
 
@@ -146,6 +147,29 @@ describe("parseEnv", () => {
     expect(
       problemsOf(() => parseEnv({ ...validEnv, MAIL_PROVIDER: "smtp" })),
     ).toEqual(["MAIL_PROVIDER: must be one of: console, memory"]);
+  });
+
+  it("turns E2E_TEST_ENDPOINTS off unless it is exactly true", async () => {
+    const { parseEnv } = await loadEnvModule();
+    expect(parseEnv(validEnv).E2E_TEST_ENDPOINTS).toBe(false);
+    expect(
+      parseEnv({ ...validEnv, E2E_TEST_ENDPOINTS: " " }).E2E_TEST_ENDPOINTS,
+    ).toBe(false);
+    expect(
+      parseEnv({ ...validEnv, E2E_TEST_ENDPOINTS: "false" }).E2E_TEST_ENDPOINTS,
+    ).toBe(false);
+    expect(
+      parseEnv({ ...validEnv, E2E_TEST_ENDPOINTS: "true" }).E2E_TEST_ENDPOINTS,
+    ).toBe(true);
+  });
+
+  it("fails on any other E2E_TEST_ENDPOINTS value", async () => {
+    const { parseEnv } = await loadEnvModule();
+    for (const value of ["1", "yes", "TRUE"]) {
+      expect(
+        problemsOf(() => parseEnv({ ...validEnv, E2E_TEST_ENDPOINTS: value })),
+      ).toEqual(['E2E_TEST_ENDPOINTS: must be "true" or "false"']);
+    }
   });
 
   it("defaults BETTER_AUTH_TRUSTED_ORIGINS to no extra origins", async () => {

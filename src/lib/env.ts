@@ -89,6 +89,10 @@ export const envSchema = z
         error: `must be one of: ${mailProviders.join(", ")}`,
       })
       .default("console"),
+    E2E_TEST_ENDPOINTS: z
+      .enum(["true", "false"], { error: 'must be "true" or "false"' })
+      .default("false")
+      .transform((value) => value === "true"),
   })
   .superRefine((values, ctx) => {
     for (const [name, keys] of Object.entries(oauthProviders)) {
