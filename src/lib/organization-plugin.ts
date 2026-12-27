@@ -13,6 +13,7 @@ import {
   validateOrganizationName,
   validateOrganizationSlug,
 } from "@/lib/organizations";
+import { ac, roles } from "@/lib/permissions";
 
 type OrganizationOptions = NonNullable<Parameters<typeof organization>[0]>;
 
@@ -74,10 +75,16 @@ export type OrganizationPluginDeps = {
  *   verified (`requireEmailVerificationOnInvitation`), so an unverified
  *   account that merely claims the address cannot take the invitation.
  *   The flow is described in `invitations.ts`.
- * - Custom roles and permissions come in a later roadmap item.
+ * - Roles and permissions: `ac` and `roles` from `permissions.ts` (owner,
+ *   admin, member, plus the owner-only `ownership: ["transfer"]`). Better
+ *   Auth checks them on every organization endpoint, together with its owner
+ *   rules: only owners give the owner role, change an owner's role or remove
+ *   an owner, and an organization always keeps at least one owner.
  */
 export function organizationPluginOptions(deps: OrganizationPluginDeps) {
   return {
+    ac,
+    roles,
     creatorRole: ORGANIZATION_CREATOR_ROLE,
     invitationExpiresIn: INVITATION_TTL_SECONDS,
     requireEmailVerificationOnInvitation: true,

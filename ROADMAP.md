@@ -39,7 +39,7 @@ Each line is one GitHub issue and one pull request, done roughly in order. Tick 
 
 - [x] Organizations: create, list and switch active organization
 - [x] Invitations: invite by email, accept and decline
-- [ ] Roles and permissions (owner, admin, member) with an access-control helper
+- [x] Roles and permissions (owner, admin, member) with an access-control helper
 - [ ] Admin page: list users, ban and unban
 
 ## 6. Developer experience and docs

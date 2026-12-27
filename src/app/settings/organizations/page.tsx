@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CreateOrganizationForm } from "@/components/organizations/create-organization-form";
 import { InviteMemberForm } from "@/components/organizations/invite-member-form";
+import { MemberList } from "@/components/organizations/member-list";
 import { OrganizationList } from "@/components/organizations/organization-list";
 import { canInvite } from "@/lib/invitations";
 import { ORGANIZATIONS_SETTINGS_PATH } from "@/lib/organizations";
+import { memberActions } from "@/lib/permissions";
 import {
   getActiveMembership,
+  getActiveOrganizationMembers,
   getOrganizations,
   requireSession,
 } from "@/lib/session";
@@ -26,20 +29,41 @@ const linkClass =
  * `organizations.ts`. Owners and admins of the active organization also get
  * a form to invite people to it by email (see `invitations.ts`); Better Auth
  * checks the role again when the invitation is sent.
+ *
+ * Every member sees who is in the active organization. Owners and admins
+ * can change members' roles and remove them, and owners can hand ownership
+ * to someone else; the buttons follow `memberActions()` in
+ * `permissions.ts`, and the server actions check the permission again.
  */
 export default async function OrganizationsSettingsPage() {
-  await requireSession({ callbackURL: ORGANIZATIONS_SETTINGS_PATH });
-  const [organizations, membership] = await Promise.all([
+  const session = await requireSession({
+    callbackURL: ORGANIZATIONS_SETTINGS_PATH,
+  });
+  const [organizations, membership, members] = await Promise.all([
     getOrganizations(),
     getActiveMembership(),
+    getActiveOrganizationMembers(),
   ]);
   const active = organizations.find((org) => org.active);
-  const inviteTo =
-    active &&
-    membership?.organizationId === active.id &&
-    canInvite(membership.role)
-      ? active
-      : null;
+  const isActiveMember = !!active && membership?.organizationId === active.id;
+  const inviteTo = isActiveMember && canInvite(membership.role) ? active : null;
+  const memberRows = isActiveMember
+    ? members.map(({ id, userId, name, email, role }) => {
+        const isYou = userId === session.user.id;
+        return {
+          id,
+          name,
+          email,
+          role,
+          isYou,
+          actions: memberActions({
+            viewerRole: membership.role,
+            targetRole: role,
+            isSelf: isYou,
+          }),
+        };
+      })
+    : [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -61,6 +85,9 @@ export default async function OrganizationsSettingsPage() {
           active,
         }))}
       />
+      {active && memberRows.length > 0 ? (
+        <MemberList organizationName={active.name} rows={memberRows} />
+      ) : null}
       {inviteTo ? (
         <InviteMemberForm
           organizationId={inviteTo.id}
