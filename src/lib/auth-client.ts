@@ -3,6 +3,7 @@ import {
   twoFactorClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
+import { ac, roles } from "@/lib/permissions";
 
 /**
  * The one Better Auth client, for client components (`useSession`,
@@ -20,8 +21,9 @@ import { createAuthClient } from "better-auth/react";
  * `organizationClient` adds `authClient.organization.*` and the
  * `useListOrganizations` hook. Setting the active organization refreshes
  * `useSession`, whose `session.activeOrganizationId` says which one is
- * active (see `organizations.ts`).
+ * active (see `organizations.ts`). It gets the same `ac` and `roles` as the
+ * server (`permissions.ts`), so `checkRolePermission` agrees with it.
  */
 export const authClient = createAuthClient({
-  plugins: [twoFactorClient(), organizationClient()],
+  plugins: [twoFactorClient(), organizationClient({ ac, roles })],
 });

@@ -1,4 +1,5 @@
 import { validateEmail } from "@/lib/auth-validation";
+import { roleHasPermission } from "@/lib/permissions";
 
 /**
  * Shared pieces of organization invitations. Pure and free of server-only
@@ -39,9 +40,6 @@ export const INVITABLE_ROLES = ["member", "admin"] as const;
 
 export type InvitableRole = (typeof INVITABLE_ROLES)[number];
 
-/** Roles whose members may invite people (Better Auth's defaults). */
-export const INVITER_ROLES = ["owner", "admin"] as const;
-
 /** Role names as the UI shows them. */
 export const ROLE_LABELS: Record<string, string> = {
   owner: "Owner",
@@ -60,17 +58,14 @@ export function roleLabel(role: string): string {
 }
 
 /**
- * True when a member with `role` may invite people. Better Auth stores
- * several roles as `admin,member`; any inviter role among them counts.
- * The UI uses this only to decide whether to show the form; Better Auth
- * checks the permission again on the server.
+ * True when a member with `role` may invite people: a role with the
+ * `invitation: ["create"]` permission in `permissions.ts` (owners and
+ * admins). Better Auth stores several roles as `admin,member`; any of them
+ * counts. The UI uses this only to decide whether to show the form; Better
+ * Auth checks the permission again on the server.
  */
 export function canInvite(role: string | null | undefined): boolean {
-  if (!role) return false;
-  return role
-    .split(",")
-    .map((part) => part.trim())
-    .some((part) => (INVITER_ROLES as readonly string[]).includes(part));
+  return roleHasPermission(role, { invitation: ["create"] });
 }
 
 /** The path of one invitation, with the id escaped for the URL. */

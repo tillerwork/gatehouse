@@ -4,6 +4,12 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { auth } from "@/lib/auth";
 import type { OrganizationSummary } from "@/lib/organizations";
+import {
+  type AssignableRole,
+  isOwner,
+  OWNER_ROLE,
+  type Permissions,
+} from "@/lib/permissions";
 import { SIGN_IN_PATH, signInRedirect } from "@/lib/route-protection";
 import { unlinkDecision } from "@/lib/sign-in-methods";
 
@@ -119,6 +125,284 @@ export const getActiveMembership = cache(
     }
   },
 );
+
+/**
+ * True when the signed-in user's role in the organization (the active one
+ * unless `organizationId` is given) grants every permission in
+ * `permissions`, such as `{ member: ["delete"] }`. Better Auth decides it
+ * (`hasPermission`) from the user's membership row and the roles in
+ * `permissions.ts`. False when nobody is signed in, no organization is
+ * active, or the user is not a member of it.
+ *
+ * Server actions call this before they change anything; Better Auth checks
+ * the permission again inside the endpoint itself.
+ */
+export async function hasPermission(
+  permissions: Permissions,
+  organizationId?: string,
+): Promise<boolean> {
+  const session = await getSession();
+  const targetOrganizationId =
+    organizationId ?? session?.session.activeOrganizationId;
+  if (!session || !targetOrganizationId) return false;
+  try {
+    const result = await auth.api.hasPermission({
+      headers: await headers(),
+      body: { permissions, organizationId: targetOrganizationId },
+    });
+    return result.success;
+  } catch (error) {
+    // Not a member, or no such organization: no permission.
+    const status = authErrorStatus(error);
+    if (status !== undefined && status < 500) return false;
+    throw error;
+  }
+}
+
+/** One member of the active organization, as the members list shows it. */
+export type OrganizationMember = {
+  /** The membership row's id; the member actions take it. */
+  id: string;
+  userId: string;
+  name: string;
+  email: string;
+  /** Such as `owner` or `admin,member`. */
+  role: string;
+  /** When they joined. */
+  createdAt: Date;
+};
+
+type MemberRow = {
+  id: string;
+  userId: string;
+  role: string;
+  createdAt: Date | string;
+  user: { name: string; email: string };
+};
+
+function toOrganizationMember(row: MemberRow): OrganizationMember {
+  return {
+    id: row.id,
+    userId: row.userId,
+    name: row.user.name,
+    email: row.user.email,
+    role: row.role,
+    createdAt: new Date(row.createdAt),
+  };
+}
+
+/**
+ * The members of the session's active organization, owners first and then
+ * by join date, or `[]` when nobody is signed in, no organization is active
+ * or the user is not a member of it. Every member may see this list (Better
+ * Auth's `listMembers` checks the membership); emails of people outside the
+ * organization are never returned.
+ *
+ * Wrapped in React `cache` like `getSession`.
+ */
+export const getActiveOrganizationMembers = cache(
+  async (): Promise<OrganizationMember[]> => {
+    const session = await getSession();
+    const organizationId = session?.session.activeOrganizationId;
+    if (!session || !organizationId) return [];
+    let members: MemberRow[];
+    try {
+      ({ members } = await auth.api.listMembers({
+        headers: await headers(),
+        query: { organizationId },
+      }));
+    } catch (error) {
+      const status = authErrorStatus(error);
+      if (status !== undefined && status < 500) return [];
+      throw error;
+    }
+    return members
+      .map(toOrganizationMember)
+      .sort(
+        (a, b) =>
+          Number(isOwner(b.role)) - Number(isOwner(a.role)) ||
+          a.createdAt.getTime() - b.createdAt.getTime(),
+      );
+  },
+);
+
+/**
+ * What a change to a member did: `done`, or why it was refused.
+ * - `no-organization`: no active organization, or the user is not in it.
+ * - `not-found`: no member of the active organization has that id.
+ * - `self`: the member is the user themselves (leaving is a separate step).
+ * - `not-allowed`: the user's role does not allow it.
+ * - `owner-protected`: the member is an owner and the user is not.
+ * - `last-owner`: it would leave the organization without an owner.
+ * - `already-owner`: ownership cannot move to someone who has it.
+ */
+export type MemberChangeOutcome =
+  | "done"
+  | "no-organization"
+  | "not-found"
+  | "self"
+  | "not-allowed"
+  | "owner-protected"
+  | "last-owner"
+  | "already-owner";
+
+const MEMBER_ERROR_OUTCOMES: Record<string, MemberChangeOutcome> = {
+  MEMBER_NOT_FOUND: "not-found",
+  YOU_ARE_NOT_ALLOWED_TO_DELETE_THIS_MEMBER: "not-allowed",
+  YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_MEMBER: "not-allowed",
+  YOU_CANNOT_LEAVE_THE_ORGANIZATION_AS_THE_ONLY_OWNER: "last-owner",
+  YOU_CANNOT_LEAVE_THE_ORGANIZATION_WITHOUT_AN_OWNER: "last-owner",
+  YOU_ARE_NOT_A_MEMBER_OF_THIS_ORGANIZATION: "no-organization",
+  NO_ACTIVE_ORGANIZATION: "no-organization",
+};
+
+/** Turns a refusal from a member endpoint into an outcome, or rethrows. */
+function memberErrorOutcome(error: unknown): MemberChangeOutcome {
+  const code = authErrorCode(error);
+  const outcome = code ? MEMBER_ERROR_OUTCOMES[code] : undefined;
+  if (outcome) return outcome;
+  const status = authErrorStatus(error);
+  if (status === 401 || status === 403) return "not-allowed";
+  throw error;
+}
+
+type MemberTarget = {
+  requestHeaders: Headers;
+  organizationId: string;
+  viewer: OrganizationMember;
+  target: OrganizationMember;
+};
+
+/**
+ * Finds the user's own membership and the member `memberId` in the active
+ * organization. The target is looked up only inside that organization, so
+ * an id from another organization is `not-found` and is never touched.
+ */
+async function findMemberTarget(
+  memberId: string,
+): Promise<MemberTarget | MemberChangeOutcome> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+  const organizationId = session.session.activeOrganizationId;
+  if (!organizationId) return "no-organization";
+  const requestHeaders = await headers();
+
+  /** The active organization's member whose `field` is `value`, if any. */
+  const findMember = async (field: "id" | "userId", value: string) => {
+    const { members } = await auth.api.listMembers({
+      headers: requestHeaders,
+      query: { organizationId, filterField: field, filterValue: value },
+    });
+    return members[0] as MemberRow | undefined;
+  };
+
+  let viewerRow: MemberRow | undefined;
+  let targetRow: MemberRow | undefined;
+  try {
+    [viewerRow, targetRow] = await Promise.all([
+      findMember("userId", session.user.id),
+      findMember("id", memberId),
+    ]);
+  } catch (error) {
+    return memberErrorOutcome(error);
+  }
+  if (!viewerRow) return "no-organization";
+  if (!targetRow) return "not-found";
+
+  const viewer = toOrganizationMember(viewerRow);
+  const target = toOrganizationMember(targetRow);
+  if (target.id === viewer.id) return "self";
+  return { requestHeaders, organizationId, viewer, target };
+}
+
+/**
+ * Removes a member from the active organization. Throws
+ * `UnauthorizedError` when nobody is signed in.
+ *
+ * Better Auth allows it to roles with `member: ["delete"]` (owners and
+ * admins), lets only owners remove an owner, and never removes the last
+ * owner. Users cannot remove themselves here.
+ */
+export async function removeOrganizationMember(
+  memberId: string,
+): Promise<MemberChangeOutcome> {
+  const found = await findMemberTarget(memberId);
+  if (typeof found === "string") return found;
+  const { requestHeaders, organizationId, viewer, target } = found;
+  if (isOwner(target.role) && !isOwner(viewer.role)) return "owner-protected";
+
+  try {
+    await auth.api.removeMember({
+      headers: requestHeaders,
+      body: { memberIdOrEmail: target.id, organizationId },
+    });
+  } catch (error) {
+    return memberErrorOutcome(error);
+  }
+  return "done";
+}
+
+/**
+ * Gives a member of the active organization the `member` or `admin` role.
+ * Throws `UnauthorizedError` when nobody is signed in.
+ *
+ * Better Auth allows it to roles with `member: ["update"]` (owners and
+ * admins) and lets only owners change an owner's role. The owner role
+ * itself is never given here: see `transferOrganizationOwnership`.
+ */
+export async function changeMemberRole(
+  memberId: string,
+  role: AssignableRole,
+): Promise<MemberChangeOutcome> {
+  const found = await findMemberTarget(memberId);
+  if (typeof found === "string") return found;
+  const { requestHeaders, organizationId, viewer, target } = found;
+  if (isOwner(target.role) && !isOwner(viewer.role)) return "owner-protected";
+
+  try {
+    await auth.api.updateMemberRole({
+      headers: requestHeaders,
+      body: { memberId: target.id, role, organizationId },
+    });
+  } catch (error) {
+    return memberErrorOutcome(error);
+  }
+  return "done";
+}
+
+/**
+ * Makes another member of the active organization its owner, and the
+ * signed-in owner an admin. Throws `UnauthorizedError` when nobody is
+ * signed in.
+ *
+ * Only owners may do this (the `ownership: ["transfer"]` permission, and
+ * Better Auth's rule that only an owner gives the owner role). The new
+ * owner is promoted first and the old one stepped down second, so if the
+ * second step fails the organization has two owners, never none.
+ */
+export async function transferOrganizationOwnership(
+  memberId: string,
+): Promise<MemberChangeOutcome> {
+  const found = await findMemberTarget(memberId);
+  if (typeof found === "string") return found;
+  const { requestHeaders, organizationId, viewer, target } = found;
+  if (!isOwner(viewer.role)) return "not-allowed";
+  if (isOwner(target.role)) return "already-owner";
+
+  try {
+    await auth.api.updateMemberRole({
+      headers: requestHeaders,
+      body: { memberId: target.id, role: OWNER_ROLE, organizationId },
+    });
+    await auth.api.updateMemberRole({
+      headers: requestHeaders,
+      body: { memberId: viewer.id, role: "admin", organizationId },
+    });
+  } catch (error) {
+    return memberErrorOutcome(error);
+  }
+  return "done";
+}
 
 /** One invitation as the invitation page shows it to its recipient. */
 export type InvitationDetails = {
