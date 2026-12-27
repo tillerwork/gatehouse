@@ -24,24 +24,50 @@ Next.js 16 · React 19 · TypeScript · Better Auth · Drizzle ORM · Postgres �
 
 ## Getting started
 
+You need Node 22, pnpm 10 and Docker (for the local database).
+
 ```bash
 pnpm install
-cp .env.example .env.local   # fill in the values
+cp .env.example .env.local   # set BETTER_AUTH_SECRET: openssl rand -base64 32
+pnpm db:up                   # start Postgres in Docker
+pnpm db:seed                 # apply the migrations and add demo data
 pnpm dev
 ```
 
-Open http://localhost:3000.
+Open http://localhost:3000 and sign in with one of the demo users, both with
+the password `gatehouse-demo-password`:
+
+| Email                | What it is                                       |
+| -------------------- | ------------------------------------------------ |
+| `demo@example.com`   | Verified user, owner of the "Demo Organization"  |
+| `member@example.com` | Verified user, member of the "Demo Organization" |
+
+`docker-compose.yml` runs Postgres 17 with the user, password, database and
+port from `DATABASE_URL` in `.env.example`, published on `127.0.0.1` only,
+and keeps the data in the `gatehouse-postgres` volume. `pnpm db:seed` is safe
+to run again: it adds only what is missing and never changes existing
+users. Because the demo password is public, the seed refuses to run when
+`NODE_ENV` is `production` and refuses a database that is not on your
+machine unless you pass `--allow-remote` (`pnpm db:seed --allow-remote`).
+To start over with an empty database, run `docker compose down -v`.
+
+Using another Postgres (Neon, Supabase, your own)? Point `DATABASE_URL` at
+it and run `pnpm db:migrate` instead of `pnpm db:up` and `pnpm db:seed`.
 
 ## Scripts
 
-| Command          | What it does               |
-| ---------------- | -------------------------- |
-| `pnpm dev`       | Start the dev server       |
-| `pnpm build`     | Production build           |
-| `pnpm lint`      | ESLint                     |
-| `pnpm typecheck` | TypeScript check           |
-| `pnpm test`      | Unit and integration tests |
-| `pnpm format`    | Format with Prettier       |
+| Command            | What it does                            |
+| ------------------ | --------------------------------------- |
+| `pnpm dev`         | Start the dev server                    |
+| `pnpm build`       | Production build                        |
+| `pnpm lint`        | ESLint                                  |
+| `pnpm typecheck`   | TypeScript check                        |
+| `pnpm test`        | Unit and integration tests              |
+| `pnpm format`      | Format with Prettier                    |
+| `pnpm db:up`       | Start the local Postgres in Docker      |
+| `pnpm db:seed`     | Apply migrations and add demo data      |
+| `pnpm db:migrate`  | Apply migrations to `DATABASE_URL`      |
+| `pnpm db:generate` | Write a migration after a schema change |
 
 ## Rate limiting
 
