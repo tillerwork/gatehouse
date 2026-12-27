@@ -30,6 +30,7 @@ describe("proxy matcher", () => {
     "/dashboard/projects/1",
     "/settings",
     "/settings/security",
+    "/invitations/abc123",
     "/sign-in",
     "/sign-up",
     "/two-factor",
@@ -53,6 +54,13 @@ describe("proxy without a session cookie", () => {
     const { response, location } = run("/dashboard");
     expect(response.status).toBe(307);
     expect(location).toBe(`${ORIGIN}/sign-in?callbackURL=%2Fdashboard`);
+  });
+
+  it("sends an invitation link to sign-in and back to the invitation", () => {
+    const { location } = run("/invitations/inv-123");
+    const url = new URL(location!);
+    expect(url.pathname).toBe("/sign-in");
+    expect(url.searchParams.get("callbackURL")).toBe("/invitations/inv-123");
   });
 
   it("keeps the nested path and query in callbackURL", () => {

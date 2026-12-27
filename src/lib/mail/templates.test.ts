@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { escapeHtml, passwordResetEmail, verificationEmail } from "./templates";
+import {
+  escapeHtml,
+  invitationEmail,
+  passwordResetEmail,
+  verificationEmail,
+} from "./templates";
 
 const url =
   "http://localhost:3000/api/auth/verify-email?token=abc&callbackURL=%2Fverify-email%3Fstatus%3Dverified";
@@ -110,5 +115,66 @@ describe("passwordResetEmail", () => {
     expect(message.html).toContain("Hi &lt;b&gt;Eve&lt;/b&gt;,");
     expect(message.html).not.toContain("<b>");
     expect(message.html).not.toContain("<script>");
+  });
+});
+
+describe("invitationEmail", () => {
+  const input = {
+    to: "new@example.test",
+    inviterName: "Olive Owner",
+    inviterEmail: "olive@example.test",
+    organizationName: "Acme Labs",
+    roleLabel: "Admin",
+    url: "http://localhost:3000/invitations/inv-1",
+    appName: "Gatehouse",
+    expiresInSeconds: 48 * 60 * 60,
+  };
+
+  it("names the organization, the inviter, the role and the address", () => {
+    const message = invitationEmail(input);
+
+    expect(message.to).toBe("new@example.test");
+    expect(message.subject).toBe("Join Acme Labs on Gatehouse");
+    expect(message.text).toContain(
+      "Olive Owner (olive@example.test) invited you to join Acme Labs on Gatehouse as Admin.",
+    );
+    expect(message.text).toContain(input.url);
+    expect(message.text).toContain("with new@example.test");
+    expect(message.text).toContain("works for 48 hours");
+    expect(message.html).toContain(`<a href="${input.url}">`);
+  });
+
+  it("keeps the subject on one line", () => {
+    const message = invitationEmail({
+      ...input,
+      organizationName: "Acme\r\nBcc: victim@example.test",
+    });
+
+    expect(message.subject).toBe(
+      "Join Acme Bcc: victim@example.test on Gatehouse",
+    );
+    expect(message.subject).not.toMatch(/[\r\n]/);
+  });
+
+  it("uses the inviter's email when they have no name", () => {
+    const message = invitationEmail({ ...input, inviterName: "  " });
+
+    expect(message.text).toContain(
+      "olive@example.test invited you to join Acme Labs",
+    );
+  });
+
+  it("escapes user-chosen values in the HTML", () => {
+    const message = invitationEmail({
+      ...input,
+      inviterName: '<img src=x onerror="alert(1)">',
+      organizationName: "<script>alert(1)</script>",
+      url: 'http://localhost:3000/invitations/x"><script>',
+    });
+
+    expect(message.html).not.toContain("<script>");
+    expect(message.html).not.toContain("<img");
+    expect(message.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(message.html).toContain("x&quot;&gt;&lt;script&gt;");
   });
 });
