@@ -112,3 +112,73 @@ export function passwordResetEmail(
 
   return { to, subject, text, html };
 }
+
+export type InvitationEmailInput = {
+  to: string;
+  /** Who sent the invitation: their name, or their email when it is empty. */
+  inviterName: string;
+  inviterEmail: string;
+  /** The organization's name. Escaped in the HTML part. */
+  organizationName: string;
+  /** The invited role as words, such as "Admin". */
+  roleLabel: string;
+  /** The full link to `/invitations/<id>`. */
+  url: string;
+  appName: string;
+  /** How long the invitation is valid, in seconds; shown in the message. */
+  expiresInSeconds: number;
+};
+
+/**
+ * The "you're invited to join an organization" message, with a plain-text
+ * part and an HTML part. The inviter's name and email and the organization
+ * name are chosen by users, so they are escaped in the HTML, as is the link.
+ * Line breaks in the organization name are flattened in the subject. It
+ * says which address the invitation is for, since only an account with that
+ * verified email can accept it.
+ */
+export function invitationEmail(input: InvitationEmailInput): MailMessage {
+  const {
+    to,
+    inviterName,
+    inviterEmail,
+    organizationName,
+    roleLabel,
+    url,
+    appName,
+    expiresInSeconds,
+  } = input;
+  const inviter = inviterName.trim()
+    ? `${inviterName.trim()} (${inviterEmail})`
+    : inviterEmail;
+  const validFor = describeDuration(expiresInSeconds);
+  // The name is user-chosen; a subject line must stay one line.
+  const subject = `Join ${organizationName.replace(/\s+/g, " ").trim()} on ${appName}`;
+  const howTo = `Sign in or create an account with ${to} to accept or decline it.`;
+  const ignore =
+    "If you were not expecting this, you can ignore this email; nothing changes until you accept.";
+
+  const text = [
+    "Hi,",
+    "",
+    `${inviter} invited you to join ${organizationName} on ${appName} as ${roleLabel}.`,
+    "",
+    url,
+    "",
+    `${howTo} The invitation works for ${validFor}.`,
+    "",
+    ignore,
+  ].join("\n");
+
+  const safeUrl = escapeHtml(url);
+  const html = [
+    "<p>Hi,</p>",
+    `<p>${escapeHtml(inviter)} invited you to join <strong>${escapeHtml(organizationName)}</strong> on ${escapeHtml(appName)} as ${escapeHtml(roleLabel)}.</p>`,
+    `<p><a href="${safeUrl}">View the invitation</a></p>`,
+    `<p>Or paste this link into your browser:<br>${safeUrl}</p>`,
+    `<p>${escapeHtml(howTo)} The invitation works for ${validFor}.</p>`,
+    `<p>${ignore}</p>`,
+  ].join("\n");
+
+  return { to, subject, text, html };
+}

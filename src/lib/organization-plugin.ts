@@ -1,6 +1,13 @@
 import { APIError } from "better-auth/api";
 import type { organization } from "better-auth/plugins";
 import {
+  INVITATION_TTL_SECONDS,
+  invitationURL,
+  roleLabel,
+} from "@/lib/invitations";
+import { invitationEmail } from "@/lib/mail/templates";
+import type { MailMessage } from "@/lib/mail/types";
+import {
   INVALID_ORGANIZATION,
   ORGANIZATION_CREATOR_ROLE,
   validateOrganizationName,
@@ -39,6 +46,18 @@ function assertValidOrganization(data: { name?: unknown; slug?: unknown }) {
   }
 }
 
+/** What the plugin needs from `auth.ts` to send invitation emails. */
+export type OrganizationPluginDeps = {
+  /** The app's origin; invitation links point at it. */
+  baseURL: string;
+  appName: string;
+  /**
+   * Sends an email without awaiting it and logs a failure with `kind` and
+   * `refId` only (see `sendInBackground` in `auth.ts`).
+   */
+  sendEmail: (message: MailMessage, kind: string, refId: string) => void;
+};
+
 /**
  * Better Auth's `organization` plugin options. `auth.ts` passes them on.
  *
@@ -46,12 +65,35 @@ function assertValidOrganization(data: { name?: unknown; slug?: unknown }) {
  *   pinned here so it can't silently change).
  * - Names are trimmed and must be 1 to 64 characters; slugs must follow
  *   `validateOrganizationSlug`, on create and on update.
- * - Every other option keeps Better Auth's default for now. Invitations
- *   (and their emails) and custom roles come in later roadmap items.
+ * - Invitations: Better Auth lets only owners and admins invite (the
+ *   `invitation: ["create"]` permission of its default roles) and only
+ *   owners invite owners. An invitation expires after
+ *   `INVITATION_TTL_SECONDS` (pinned to Better Auth's default of 48 hours)
+ *   and is emailed with a link to `/invitations/<id>`. Accepting, declining
+ *   or viewing one needs a session whose email is the invited one and is
+ *   verified (`requireEmailVerificationOnInvitation`), so an unverified
+ *   account that merely claims the address cannot take the invitation.
+ *   The flow is described in `invitations.ts`.
+ * - Custom roles and permissions come in a later roadmap item.
  */
-export function organizationPluginOptions() {
+export function organizationPluginOptions(deps: OrganizationPluginDeps) {
   return {
     creatorRole: ORGANIZATION_CREATOR_ROLE,
+    invitationExpiresIn: INVITATION_TTL_SECONDS,
+    requireEmailVerificationOnInvitation: true,
+    async sendInvitationEmail({ id, email, role, organization, inviter }) {
+      const message = invitationEmail({
+        to: email,
+        inviterName: inviter.user.name,
+        inviterEmail: inviter.user.email,
+        organizationName: organization.name,
+        roleLabel: roleLabel(role),
+        url: invitationURL(deps.baseURL, id),
+        appName: deps.appName,
+        expiresInSeconds: INVITATION_TTL_SECONDS,
+      });
+      deps.sendEmail(message, "invitation", id);
+    },
     organizationHooks: {
       async beforeCreateOrganization({ organization }) {
         assertValidOrganization(organization);

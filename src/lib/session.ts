@@ -92,6 +92,104 @@ export const getOrganizations = cache(async (): Promise<UserOrganization[]> => {
 });
 
 /**
+ * The signed-in user's membership in the session's active organization:
+ * its id and the user's role there (such as `owner` or `admin,member`), or
+ * `null` when nobody is signed in, no organization is active, or the user
+ * is no longer a member of it. Better Auth reads the membership for the
+ * session user only (`getActiveMemberRole`).
+ *
+ * Pages use it to decide what to show, such as the invite form; Better Auth
+ * checks the role again when the action is sent.
+ */
+export const getActiveMembership = cache(
+  async (): Promise<{ organizationId: string; role: string } | null> => {
+    const session = await getSession();
+    const organizationId = session?.session.activeOrganizationId;
+    if (!session || !organizationId) return null;
+    try {
+      const { role } = await auth.api.getActiveMemberRole({
+        headers: await headers(),
+      });
+      return role ? { organizationId, role } : null;
+    } catch (error) {
+      // No membership (left, removed) or no organization: nothing to show.
+      const status = authErrorStatus(error);
+      if (status !== undefined && status < 500) return null;
+      throw error;
+    }
+  },
+);
+
+/** One invitation as the invitation page shows it to its recipient. */
+export type InvitationDetails = {
+  id: string;
+  organizationName: string;
+  organizationSlug: string;
+  /** The invited role, such as `member` or `admin`. */
+  role: string;
+  /** The invited email, which is the signed-in user's. */
+  email: string;
+  /** Who sent it. */
+  inviterEmail: string;
+  expiresAt: Date;
+};
+
+/**
+ * What `getInvitationForUser` found:
+ * - `ok`: a pending, unexpired invitation for this user's email.
+ * - `not-found`: no such invitation, or it expired, was declined, was
+ *   accepted already or was cancelled. These look the same on purpose.
+ * - `wrong-recipient`: it was sent to another email address.
+ * - `unverified`: it is for this email, but the email is not verified yet.
+ */
+export type InvitationLookup =
+  | { status: "ok"; invitation: InvitationDetails }
+  | { status: "not-found" | "wrong-recipient" | "unverified" };
+
+/**
+ * Looks up an invitation for the signed-in user (Better Auth's
+ * `getInvitation`, which only answers its recipient). Throws
+ * `UnauthorizedError` when nobody is signed in.
+ */
+export async function getInvitationForUser(
+  invitationId: string,
+): Promise<InvitationLookup> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+
+  let invitation;
+  try {
+    invitation = await auth.api.getInvitation({
+      headers: await headers(),
+      query: { id: invitationId },
+    });
+  } catch (error) {
+    const code = authErrorCode(error);
+    if (code === "YOU_ARE_NOT_THE_RECIPIENT_OF_THE_INVITATION") {
+      return { status: "wrong-recipient" };
+    }
+    if (code === "EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION") {
+      return { status: "unverified" };
+    }
+    if (authErrorStatus(error) === 400) return { status: "not-found" };
+    throw error;
+  }
+
+  return {
+    status: "ok",
+    invitation: {
+      id: invitation.id,
+      organizationName: invitation.organizationName,
+      organizationSlug: invitation.organizationSlug,
+      role: invitation.role,
+      email: invitation.email,
+      inviterEmail: invitation.inviterEmail,
+      expiresAt: new Date(invitation.expiresAt),
+    },
+  };
+}
+
+/**
  * What `unlinkProvider` did: `unlinked`, or why it refused. `not-fresh`
  * means Better Auth wants a recent sign-in before removing a sign-in method
  * (the session is older than its `freshAge`, one day by default).
@@ -103,6 +201,12 @@ export type UnlinkOutcome =
 function authErrorCode(error: unknown): string | undefined {
   const code = (error as { body?: { code?: unknown } } | null)?.body?.code;
   return typeof code === "string" ? code : undefined;
+}
+
+/** The HTTP status of a Better Auth `APIError`, or `undefined` for other errors. */
+function authErrorStatus(error: unknown): number | undefined {
+  const status = (error as { statusCode?: unknown } | null)?.statusCode;
+  return typeof status === "number" ? status : undefined;
 }
 
 /**
