@@ -5,18 +5,30 @@
 
 A Next.js starter with a complete, tested auth setup built on [Better Auth](https://better-auth.com).
 
-> Work in progress. Progress is tracked in [ROADMAP.md](./ROADMAP.md).
+To deploy it with your own OAuth apps on Vercel and Neon, follow the
+[setup guide](./docs/setup.md).
 
-## Planned features
+## Features
 
-- GitHub and Google OAuth
-- Email and password with email verification and password reset
+- Sign-in with GitHub and Google (OAuth), each switched on by its env vars
+- Email and password sign-up with email verification and password reset
 - Two-factor authentication (TOTP) with backup codes
-- Protected routes and server-side session checks
-- Active session management, account linking, account deletion
-- Organizations, invitations and roles
+- Protected routes (`proxy.ts`) backed by server-side session checks
+- Dashboard with profile and linked accounts; link and unlink GitHub and
+  Google from settings
+- Active sessions page with revoke, and account deletion with confirmation
+- Organizations: create, switch, invite by email, accept and decline
+- Organization roles (owner, admin, member) with an access-control helper
 - Admin page to list, search, ban and unban users
-- Rate limiting and secure cookie defaults
+- Rate limiting on every auth endpoint, secure session cookies and trusted
+  origins
+- Pluggable mailer (console in development, captured in tests)
+- Local Postgres with Docker Compose and a seed script
+- Unit and integration tests against PGlite, and a Playwright end-to-end
+  smoke test
+
+All of it was built from [ROADMAP.md](./ROADMAP.md), one issue and one pull
+request per line.
 
 ## Stack
 
@@ -53,6 +65,17 @@ To start over with an empty database, run `docker compose down -v`.
 
 Using another Postgres (Neon, Supabase, your own)? Point `DATABASE_URL` at
 it and run `pnpm db:migrate` instead of `pnpm db:up` and `pnpm db:seed`.
+
+To turn on GitHub and Google sign-in, create the OAuth apps as described in
+the [setup guide](./docs/setup.md#github-oauth-app) and set their client IDs
+and secrets in `.env.local`.
+
+## Deploying
+
+[docs/setup.md](./docs/setup.md) covers deploying to Vercel with a Neon
+database: every environment variable, creating the GitHub OAuth app and the
+Google OAuth client, running migrations, and a production checklist (secure
+cookies, trusted origins, rate-limit storage, a real mail provider).
 
 ## Scripts
 

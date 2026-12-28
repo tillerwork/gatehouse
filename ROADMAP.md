@@ -46,4 +46,4 @@ Each line is one GitHub issue and one pull request, done roughly in order. Tick 
 
 - [x] Local Postgres with Docker Compose and a seed script
 - [x] Playwright end-to-end smoke test for email sign-up and sign-in
-- [ ] Setup guide: OAuth apps, environment variables, deploying to Vercel with Neon
+- [x] Setup guide: OAuth apps, environment variables, deploying to Vercel with Neon
