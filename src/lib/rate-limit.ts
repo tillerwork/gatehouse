@@ -35,7 +35,7 @@ export type RateLimitRule = {
 /**
  * The limit for every auth endpoint without a stricter rule. Besides the
  * rules below, Better Auth keeps its own built-in 3 per 10 seconds for the
- * other `/sign-in/*` paths (OAuth) and `/change-password`, the magic link
+ * other `/sign-in/*` paths (OAuth), the magic link
  * plugin allows 5 a minute for opening links (`/magic-link/verify`), and its
  * two-factor plugin adds 3 per 10 seconds for every `/two-factor/*` path
  * (code checks, enabling, disabling, new backup codes). On top of that,
@@ -76,6 +76,12 @@ export const authRateLimitRules = {
    * stolen session: 3 tries a minute.
    */
   "/delete-user": { window: 60, max: 3 },
+  /**
+   * Changing the password checks the current one, so it is a way to guess
+   * it from a stolen session: 3 tries a minute (Better Auth's built-in rule
+   * alone would allow 3 every 10 seconds).
+   */
+  "/change-password": { window: 60, max: 3 },
   /**
    * Invitation emails go to any address an owner or admin types, so a
    * stolen admin session could flood inboxes: 10 a minute. (Better Auth

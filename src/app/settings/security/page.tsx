@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ChangePasswordForm } from "@/components/settings/change-password-form";
 import { TwoFactorSettings } from "@/components/settings/two-factor-settings";
 import { getLinkedAccounts, requireSession } from "@/lib/session";
+import { FORGOT_PASSWORD_PATH } from "@/lib/password-reset";
 import { siteConfig } from "@/lib/site";
 import { SECURITY_SETTINGS_PATH } from "@/lib/two-factor";
 
@@ -13,9 +15,14 @@ const linkClass =
   "rounded-sm text-sm font-medium text-zinc-900 underline focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:outline-none dark:text-zinc-100";
 
 /**
- * Two-factor authentication settings: turn it on (password, QR code, one
- * code from the app), make new backup codes, or turn it off. Every change
- * goes to Better Auth, which checks the session and the password again.
+ * Security settings, in two sections:
+ * - Password: change it (`ChangePasswordForm`, see `change-password.ts`).
+ *   Users who only sign in with GitHub or Google have no password, so they
+ *   get a hint to set one through the reset flow instead.
+ * - Two-factor authentication: turn it on (password, QR code, one code from
+ *   the app), make new backup codes, or turn it off.
+ * Every change goes to Better Auth, which checks the session and the
+ * password again.
  */
 export default async function SecuritySettingsPage() {
   const { user } = await requireSession({
@@ -27,23 +34,61 @@ export default async function SecuritySettingsPage() {
   );
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
         <Link href="/settings" className={linkClass}>
           Back to settings
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Two-factor authentication
-        </h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Security</h1>
         <p className="text-zinc-600 dark:text-zinc-400">
-          Ask for a code from an authenticator app after your password, so a
-          stolen password alone is not enough to sign in.
+          Your password and two-factor authentication.
         </p>
       </div>
-      <TwoFactorSettings
-        enabled={user.twoFactorEnabled === true}
-        hasPassword={hasPassword}
-      />
+      <section
+        aria-labelledby="password-heading"
+        className="flex flex-col gap-4"
+      >
+        <div className="flex flex-col gap-1">
+          <h2 id="password-heading" className="text-lg font-semibold">
+            Password
+          </h2>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            {hasPassword
+              ? "Change the password you sign in with. You need your current password."
+              : "You sign in with GitHub or Google only, so your account has no password to change."}
+          </p>
+        </div>
+        {hasPassword ? (
+          <ChangePasswordForm />
+        ) : (
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            To add one, use{" "}
+            <Link href={FORGOT_PASSWORD_PATH} className={linkClass}>
+              Forgot your password?
+            </Link>{" "}
+            with your email address. The link we send lets you set a password;
+            setting it signs you out everywhere, so sign in again afterwards.
+          </p>
+        )}
+      </section>
+      <section
+        aria-labelledby="two-factor-heading"
+        className="flex flex-col gap-4"
+      >
+        <div className="flex flex-col gap-1">
+          <h2 id="two-factor-heading" className="text-lg font-semibold">
+            Two-factor authentication
+          </h2>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            Ask for a code from an authenticator app after your password, so a
+            stolen password alone is not enough to sign in.
+          </p>
+        </div>
+        <TwoFactorSettings
+          enabled={user.twoFactorEnabled === true}
+          hasPassword={hasPassword}
+        />
+      </section>
     </div>
   );
 }

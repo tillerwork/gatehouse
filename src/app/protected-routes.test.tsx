@@ -390,6 +390,44 @@ describe("page content", () => {
     expect(html).toContain("you sign in with GitHub or Google only");
   });
 
+  it("security settings let a user with a password change it", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    await database().insert(accountTable).values({
+      id: crypto.randomUUID(),
+      accountId: login.user.id,
+      providerId: "credential",
+      userId: login.user.id,
+      password: "hashed-password-value",
+      updatedAt: new Date(),
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SecuritySettingsPage());
+
+    expect(html).toContain(">Password</h2>");
+    expect(html).toContain('name="currentPassword"');
+    expect(html).toContain("Change password");
+    expect(html).toContain("Sign out of all other devices");
+    expect(html).not.toContain('href="/forgot-password"');
+  });
+
+  it("security settings hide the password form from GitHub/Google-only users", async () => {
+    const login = await createTestSession(database(), {
+      email: `oauth-${crypto.randomUUID()}@example.test`,
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SecuritySettingsPage());
+
+    expect(html).toContain(">Password</h2>");
+    expect(html).not.toContain('name="currentPassword"');
+    expect(html).not.toContain("Sign out of all other devices");
+    expect(html).toContain("no password to change");
+    expect(html).toContain('href="/forgot-password"');
+  });
+
   it("security settings show 2FA as on, with codes and turn-off actions", async () => {
     const login = await createTestSession(database(), {
       email: `ada-${crypto.randomUUID()}@example.test`,

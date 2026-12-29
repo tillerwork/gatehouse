@@ -80,7 +80,9 @@ export default async function SettingsPage() {
               href="/settings/security"
               className="flex flex-col gap-1 rounded-lg border border-zinc-200 p-4 hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:outline-none dark:border-zinc-800 dark:hover:bg-zinc-900"
             >
-              <span className="font-medium">Two-factor authentication</span>
+              <span className="font-medium">
+                Password and two-factor authentication
+              </span>
               <span className="text-sm text-zinc-600 dark:text-zinc-400">
                 {user.twoFactorEnabled
                   ? "On. Make new backup codes or turn it off."
