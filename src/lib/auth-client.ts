@@ -1,5 +1,6 @@
 import {
   adminClient,
+  magicLinkClient,
   organizationClient,
   twoFactorClient,
 } from "better-auth/client/plugins";
@@ -26,6 +27,10 @@ import { ac, roles } from "@/lib/permissions";
  * active (see `organizations.ts`). It gets the same `ac` and `roles` as the
  * server (`permissions.ts`), so `checkRolePermission` agrees with it.
  *
+ * `magicLinkClient` adds `authClient.signIn.magicLink`, which asks for an
+ * emailed sign-in link (see `magic-link.ts`). The link itself is opened in
+ * the browser, so the client never calls `magicLink.verify`.
+ *
  * `adminClient` adds `authClient.admin.*` and the `role` field on the
  * session user, with the same app roles as the server (`admin.ts`). The
  * admin page itself works through server actions; the client only reads
@@ -34,6 +39,7 @@ import { ac, roles } from "@/lib/permissions";
 export const authClient = createAuthClient({
   plugins: [
     twoFactorClient(),
+    magicLinkClient(),
     organizationClient({ ac, roles }),
     adminClient({ ac: adminAc, roles: adminRoles }),
   ],

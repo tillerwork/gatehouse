@@ -233,3 +233,103 @@ export function invitationEmail(input: InvitationEmailInput): MailMessage {
 
   return { to, subject, text, html };
 }
+
+export type MagicLinkEmailInput = {
+  to: string;
+  /** The user's display name; may be empty. Escaped in the HTML part. */
+  name: string;
+  /** The full sign-in link. */
+  url: string;
+  appName: string;
+  /** How long the link is valid, in seconds; shown in the message. */
+  expiresInSeconds: number;
+};
+
+/**
+ * The "your sign-in link" message, sent when someone asks to sign in by
+ * email. It says the link works once and for how long, and that anyone
+ * with the link can open the account, so it should not be forwarded. The
+ * name and the link are escaped in the HTML.
+ */
+export function magicLinkEmail(input: MagicLinkEmailInput): MailMessage {
+  const { to, name, url, appName, expiresInSeconds } = input;
+  const greeting = name.trim() ? `Hi ${name.trim()},` : "Hi,";
+  const validFor = describeDuration(expiresInSeconds);
+  const subject = `Your ${appName} sign-in link`;
+  const ignore =
+    "If you did not ask for this, you can ignore this email; nobody can sign in without the link.";
+
+  const text = [
+    greeting,
+    "",
+    `Someone asked to sign in to your ${appName} account with this email address. Sign in here:`,
+    "",
+    url,
+    "",
+    `The link works once, for ${validFor}. Anyone who has it can sign in as you, so do not forward it.`,
+    "",
+    ignore,
+  ].join("\n");
+
+  const safeUrl = escapeHtml(url);
+  const html = [
+    `<p>${escapeHtml(greeting)}</p>`,
+    `<p>Someone asked to sign in to your ${escapeHtml(appName)} account with this email address. Sign in here:</p>`,
+    `<p><a href="${safeUrl}">Sign in to ${escapeHtml(appName)}</a></p>`,
+    `<p>Or paste this link into your browser:<br>${safeUrl}</p>`,
+    `<p>The link works once, for ${validFor}. Anyone who has it can sign in as you, so do not forward it.</p>`,
+    `<p>${ignore}</p>`,
+  ].join("\n");
+
+  return { to, subject, text, html };
+}
+
+export type MagicLinkUnavailableEmailInput = {
+  to: string;
+  /** The user's display name; may be empty. Escaped in the HTML part. */
+  name: string;
+  appName: string;
+  /** Where to sign in with a password instead (the `/sign-in` page). */
+  signInUrl: string;
+};
+
+/**
+ * Sent instead of a sign-in link when the account has two-factor
+ * authentication on: links do not ask for a code, so they are turned off for
+ * it. The answer on the page is the same either way, so this email is how
+ * the owner finds out. It holds no link that signs anyone in.
+ */
+export function magicLinkUnavailableEmail(
+  input: MagicLinkUnavailableEmailInput,
+): MailMessage {
+  const { to, name, appName, signInUrl } = input;
+  const greeting = name.trim() ? `Hi ${name.trim()},` : "Hi,";
+  const subject = `Sign in to ${appName} with your password`;
+  const reason = `Someone asked for a sign-in link for your ${appName} account. Your account uses two-factor authentication, so sign-in links are turned off for it.`;
+  const instead = "Sign in with your password and your authentication code:";
+  const ignore =
+    "If you did not ask for this, you can ignore this email; nothing about your account changed.";
+
+  const text = [
+    greeting,
+    "",
+    reason,
+    "",
+    instead,
+    "",
+    signInUrl,
+    "",
+    ignore,
+  ].join("\n");
+
+  const safeUrl = escapeHtml(signInUrl);
+  const html = [
+    `<p>${escapeHtml(greeting)}</p>`,
+    `<p>${escapeHtml(reason)}</p>`,
+    `<p>${escapeHtml(instead)}</p>`,
+    `<p><a href="${safeUrl}">Sign in</a></p>`,
+    `<p>${ignore}</p>`,
+  ].join("\n");
+
+  return { to, subject, text, html };
+}

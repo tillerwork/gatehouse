@@ -5,6 +5,7 @@ import { useState } from "react";
 import { FormError } from "@/components/auth/form-field";
 import { authClient } from "@/lib/auth-client";
 import { authErrorMessage, callbackURLFromSearch } from "@/lib/auth-validation";
+import { isMagicLinkError } from "@/lib/magic-link";
 import {
   socialProviderLabels,
   type SocialProvider,
@@ -39,7 +40,13 @@ export function SocialSignInButtons({
   const [pending, setPending] = useState<SocialProvider | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const message = error ?? oauthErrorMessage(searchParams.get("error"));
+  // A failed sign-in link also lands here with `?error=`; the magic link
+  // form shows that one.
+  const message =
+    error ??
+    (isMagicLinkError(searchParams)
+      ? null
+      : oauthErrorMessage(searchParams.get("error")));
 
   async function signInWith(provider: SocialProvider) {
     if (pending) return;
