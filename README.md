@@ -12,7 +12,8 @@ To deploy it with your own OAuth apps on Vercel and Neon, follow the
 
 - Sign-in with GitHub and Google (OAuth), each switched on by its env vars
 - Email and password sign-up with email verification and password reset
-- Change email address from settings, confirmed by a link to the new address
+- Profile settings: edit your name and avatar, and change your email address
+  (confirmed by a link to the new address)
 - Two-factor authentication (TOTP) with backup codes
 - Protected routes (`proxy.ts`) backed by server-side session checks
 - Dashboard with profile and linked accounts; link and unlink GitHub and
