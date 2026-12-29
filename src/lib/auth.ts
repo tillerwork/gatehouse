@@ -2,7 +2,7 @@ import "server-only";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
-import { admin, organization, twoFactor } from "better-auth/plugins";
+import { admin, magicLink, organization, twoFactor } from "better-auth/plugins";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { adminPluginOptions } from "@/lib/admin-plugin";
 import { db } from "@/lib/db";
@@ -17,6 +17,10 @@ import {
   withVerifyEmailCallback,
 } from "@/lib/email-verification";
 import { env } from "@/lib/env";
+import {
+  magicLinkGuardPlugin,
+  magicLinkPluginOptions,
+} from "@/lib/magic-link-plugin";
 import { mailer as appMailer, type Mailer, type MailMessage } from "@/lib/mail";
 import {
   changeEmailEmail,
@@ -233,6 +237,14 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   `organization-plugin.ts`. Owners and admins invite people by email
  *   (sent through `mailer`, like the other auth emails); see
  *   `invitations.ts`.
+ * - `magicLink`: passwordless sign-in by an emailed link, for existing
+ *   accounts only. The answer is the same for every address; a link goes
+ *   out only to accounts that may use one (not banned, no two-factor), works
+ *   once for 10 minutes and is stored hashed. `magicLinkGuardPlugin` checks
+ *   again when the link is opened, so it never skips the two-factor code or
+ *   a ban. The flow is in `magic-link.ts`, the options in
+ *   `magic-link-plugin.ts`; requests are limited to 3 per 10 minutes per IP
+ *   (`rate-limit.ts`).
  * - `admin`: app-level administrators (users whose `role` is `admin`) can
  *   list, search, ban and unban users from `/admin`. Banning ends the
  *   user's sessions and blocks sign-in until the ban is lifted or expires.
@@ -257,6 +269,16 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
             sendInBackground(mailer, message, kind, `invitation ${refId}`),
         }),
       ),
+      magicLink(
+        magicLinkPluginOptions({
+          baseURL: env.BETTER_AUTH_URL,
+          appName: siteConfig.name,
+          sendEmail: (message, kind, about) =>
+            sendInBackground(mailer, message, kind, about),
+        }),
+      ),
+      // Before `admin`, so a banned account's link gets a redirect, not a 403.
+      magicLinkGuardPlugin(),
       admin(adminPluginOptions()),
       profilePlugin(),
       // Must stay the last plugin.

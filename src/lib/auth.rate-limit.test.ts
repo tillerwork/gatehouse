@@ -56,6 +56,9 @@ function bodyFor(path: RateLimitedPath, email = newEmail()) {
       return { email, redirectTo: "/reset-password" };
     case "/send-verification-email":
       return { email };
+    case "/sign-in/magic-link":
+      // Unknown address: answered 200 like any other, and nothing is sent.
+      return { email, callbackURL: "/dashboard" };
     case "/change-email":
       // Signed out: counted, then answered 401, so no email goes out.
       return { newEmail: email };
@@ -154,7 +157,7 @@ describe("rate limit settings", () => {
     expect(context.rateLimit.storage).toBe("database");
   });
 
-  it("have stricter rules for sign-in, sign-up, reset, verification, email changes, account deletion and invitations", () => {
+  it("have stricter rules for sign-in, sign-in links, sign-up, reset, verification, email changes, account deletion and invitations", () => {
     expect(Object.keys(authRateLimitRules).sort()).toEqual([
       "/change-email",
       "/delete-user",
@@ -162,6 +165,7 @@ describe("rate limit settings", () => {
       "/request-password-reset",
       "/send-verification-email",
       "/sign-in/email",
+      "/sign-in/magic-link",
       "/sign-up/email",
     ]);
 

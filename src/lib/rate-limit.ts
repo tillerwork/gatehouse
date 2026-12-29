@@ -35,7 +35,8 @@ export type RateLimitRule = {
 /**
  * The limit for every auth endpoint without a stricter rule. Besides the
  * rules below, Better Auth keeps its own built-in 3 per 10 seconds for the
- * other `/sign-in/*` paths (OAuth) and `/change-password`, and its
+ * other `/sign-in/*` paths (OAuth) and `/change-password`, the magic link
+ * plugin allows 5 a minute for opening links (`/magic-link/verify`), and its
  * two-factor plugin adds 3 per 10 seconds for every `/two-factor/*` path
  * (code checks, enabling, disabling, new backup codes). On top of that,
  * the plugin locks an account after 10 wrong codes in a row (see
@@ -57,6 +58,12 @@ export const authRateLimitRules = {
   "/sign-up/email": { window: 10 * 60, max: 5 },
   /** Reset-email floods against someone's inbox: 3 per 10 minutes. */
   "/request-password-reset": { window: 10 * 60, max: 3 },
+  /**
+   * Sign-in links ("Email me a sign-in link") go to any address typed in,
+   * so they could flood an inbox: 3 per 10 minutes. (Opening a link,
+   * `/magic-link/verify`, keeps the plugin's own 5 a minute.)
+   */
+  "/sign-in/magic-link": { window: 10 * 60, max: 3 },
   /** Verification resends ("Send the link again"): 3 per 10 minutes. */
   "/send-verification-email": { window: 10 * 60, max: 3 },
   /**

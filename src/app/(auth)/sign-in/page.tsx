@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { MagicLinkForm } from "@/components/auth/magic-link-form";
+import { MagicLinkNotice } from "@/components/auth/magic-link-notice";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { SocialSignIn } from "@/components/auth/social-sign-in";
 import { siteConfig } from "@/lib/site";
@@ -19,9 +21,21 @@ export default function SignInPage() {
         </p>
       </div>
       <Suspense fallback={null}>
+        <MagicLinkNotice />
+      </Suspense>
+      <Suspense fallback={null}>
         <SocialSignIn />
       </Suspense>
       <SignInForm />
+      <div
+        role="separator"
+        className="flex items-center gap-3 text-sm text-zinc-600 dark:text-zinc-400"
+      >
+        <span className="h-px flex-1 bg-zinc-300 dark:bg-zinc-700" />
+        or
+        <span className="h-px flex-1 bg-zinc-300 dark:bg-zinc-700" />
+      </div>
+      <MagicLinkForm />
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
         No account yet?{" "}
         <Link

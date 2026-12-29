@@ -46,6 +46,30 @@ describe("sign-in page", () => {
     expect(signInMetadata.title).toBe("Sign in · Gatehouse");
   });
 
+  it("offers a sign-in link by email", () => {
+    render(<SignInPage />);
+
+    const form = screen.getByRole("form", {
+      name: "Sign in without a password",
+    });
+    expect(
+      within(form).getByRole("button", { name: "Email me a sign-in link" }),
+    ).toBeTruthy();
+    expect(within(form).getByLabelText("Email").id).toBe("magic-link-email");
+  });
+
+  it("explains why a sign-in link did not work", () => {
+    search = new URLSearchParams("via=magic-link&error=INVALID_TOKEN");
+
+    render(<SignInPage />);
+
+    expect(
+      screen.getByText(
+        "That sign-in link has expired or was already used. Ask for a new one.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("links to the forgot-password page", () => {
     render(<SignInPage />);
 
