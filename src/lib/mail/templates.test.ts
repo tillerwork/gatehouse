@@ -3,6 +3,8 @@ import {
   changeEmailEmail,
   escapeHtml,
   invitationEmail,
+  magicLinkEmail,
+  magicLinkUnavailableEmail,
   passwordResetEmail,
   verificationEmail,
 } from "./templates";
@@ -224,5 +226,91 @@ describe("invitationEmail", () => {
     expect(message.html).not.toContain("<img");
     expect(message.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(message.html).toContain("x&quot;&gt;&lt;script&gt;");
+  });
+});
+
+describe("magicLinkEmail", () => {
+  const link =
+    "http://localhost:3000/api/auth/magic-link/verify?token=abc&callbackURL=%2Fdashboard";
+
+  function buildLink(overrides: Partial<Parameters<typeof magicLinkEmail>[0]>) {
+    return magicLinkEmail({
+      to: "ada@example.com",
+      name: "Ada",
+      url: link,
+      appName: "Gatehouse",
+      expiresInSeconds: 600,
+      ...overrides,
+    });
+  }
+
+  it("addresses the user and carries the link in both parts", () => {
+    const message = buildLink({});
+
+    expect(message.to).toBe("ada@example.com");
+    expect(message.subject).toBe("Your Gatehouse sign-in link");
+    expect(message.text).toContain("Hi Ada,");
+    expect(message.text).toContain(link);
+    expect(message.html).toContain(link.replaceAll("&", "&amp;"));
+  });
+
+  it("says the link works once, for how long, and not to forward it", () => {
+    const message = buildLink({});
+
+    expect(message.text).toContain("The link works once, for 10 minutes.");
+    expect(message.text).toContain("do not forward it");
+    expect(message.html).toContain("The link works once, for 10 minutes.");
+  });
+
+  it("greets without a name when there is none", () => {
+    expect(buildLink({ name: " " }).text.startsWith("Hi,\n")).toBe(true);
+  });
+
+  it("escapes the name and the link in the HTML part", () => {
+    const message = buildLink({
+      name: "<script>x</script>",
+      url: 'http://localhost:3000/x?a="b"',
+    });
+
+    expect(message.html).not.toContain("<script>");
+    expect(message.html).toContain("&lt;script&gt;");
+    expect(message.html).toContain("&quot;b&quot;");
+  });
+});
+
+describe("magicLinkUnavailableEmail", () => {
+  function buildUnavailable(
+    overrides: Partial<Parameters<typeof magicLinkUnavailableEmail>[0]>,
+  ) {
+    return magicLinkUnavailableEmail({
+      to: "ada@example.com",
+      name: "Ada",
+      appName: "Gatehouse",
+      signInUrl: "http://localhost:3000/sign-in",
+      ...overrides,
+    });
+  }
+
+  it("says links are off because of two-factor and points to the sign-in page", () => {
+    const message = buildUnavailable({});
+
+    expect(message.subject).toBe("Sign in to Gatehouse with your password");
+    expect(message.text).toContain("two-factor authentication");
+    expect(message.text).toContain("http://localhost:3000/sign-in");
+    expect(message.html).toContain('href="http://localhost:3000/sign-in"');
+  });
+
+  it("carries no sign-in token", () => {
+    const message = buildUnavailable({});
+
+    expect(message.text).not.toContain("token");
+    expect(message.html).not.toContain("token");
+  });
+
+  it("escapes the name in the HTML part", () => {
+    const message = buildUnavailable({ name: "<img src=x>" });
+
+    expect(message.html).not.toContain("<img");
+    expect(message.html).toContain("&lt;img src=x&gt;");
   });
 });
