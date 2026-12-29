@@ -35,9 +35,9 @@ export type RateLimitRule = {
 /**
  * The limit for every auth endpoint without a stricter rule. Besides the
  * rules below, Better Auth keeps its own built-in 3 per 10 seconds for the
- * other `/sign-in/*` paths (OAuth), `/change-password` and `/change-email`,
- * and its two-factor plugin adds 3 per 10 seconds for every `/two-factor/*`
- * path (code checks, enabling, disabling, new backup codes). On top of that,
+ * other `/sign-in/*` paths (OAuth) and `/change-password`, and its
+ * two-factor plugin adds 3 per 10 seconds for every `/two-factor/*` path
+ * (code checks, enabling, disabling, new backup codes). On top of that,
  * the plugin locks an account after 10 wrong codes in a row (see
  * `two-factor.ts`), so guessing codes from many IPs does not work either.
  */
@@ -59,6 +59,11 @@ export const authRateLimitRules = {
   "/request-password-reset": { window: 10 * 60, max: 3 },
   /** Verification resends ("Send the link again"): 3 per 10 minutes. */
   "/send-verification-email": { window: 10 * 60, max: 3 },
+  /**
+   * Change-email links go to any address a signed-in user types, so a
+   * stolen session could flood inboxes: 3 per 10 minutes.
+   */
+  "/change-email": { window: 10 * 60, max: 3 },
   /**
    * Account deletion checks the password, so it is a way to guess it from a
    * stolen session: 3 tries a minute.

@@ -53,6 +53,8 @@ const { default: SettingsLayout } = await import("./settings/layout");
 const { default: SettingsPage } = await import("./settings/page");
 const { default: SecuritySettingsPage } =
   await import("./settings/security/page");
+const { default: ProfileSettingsPage } =
+  await import("./settings/profile/page");
 const { default: SessionsSettingsPage } =
   await import("./settings/sessions/page");
 const { default: OrganizationsSettingsPage } =
@@ -129,6 +131,11 @@ const routes = [
     path: "/settings/security",
     layout: sessionGate(SettingsLayout({ children: <p>secret</p>, params })),
     page: () => SecuritySettingsPage(),
+  },
+  {
+    path: "/settings/profile",
+    layout: sessionGate(SettingsLayout({ children: <p>secret</p>, params })),
+    page: () => ProfileSettingsPage(),
   },
   {
     path: "/settings/sessions",
@@ -273,6 +280,31 @@ describe("page content", () => {
 
     expect(html).toContain("Settings");
     expect(html).toContain(email);
+  });
+
+  it("settings links to the profile page", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SettingsPage());
+
+    expect(html).toContain('href="/settings/profile"');
+  });
+
+  it("profile settings show the current email and the change-email form", async () => {
+    const email = `ada-${crypto.randomUUID()}@example.test`;
+    const login = await createTestSession(database(), { email });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await ProfileSettingsPage());
+
+    expect(html).toContain("Profile");
+    expect(html).toContain("Email address");
+    expect(html).toContain(email);
+    expect(html).toContain("New email address");
+    expect(html).toContain("Change email");
   });
 
   it("settings links to two-factor authentication with its status", async () => {

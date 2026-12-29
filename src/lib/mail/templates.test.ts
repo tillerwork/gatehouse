@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  changeEmailEmail,
   escapeHtml,
   invitationEmail,
   passwordResetEmail,
@@ -62,6 +63,53 @@ describe("verificationEmail", () => {
 
     expect(message.html).not.toContain("<script>");
     expect(message.html).toContain("&quot;&gt;&lt;script&gt;");
+  });
+});
+
+describe("changeEmailEmail", () => {
+  const changeUrl =
+    "http://localhost:3000/api/auth/verify-email?token=abc&callbackURL=%2Fsettings%2Fprofile%3Femail%3Dchanged";
+
+  function buildChange(
+    overrides: Partial<Parameters<typeof changeEmailEmail>[0]>,
+  ) {
+    return changeEmailEmail({
+      to: "new@example.com",
+      name: "Ada",
+      url: changeUrl,
+      appName: "Gatehouse",
+      expiresInSeconds: 3600,
+      ...overrides,
+    });
+  }
+
+  it("goes to the new address and carries the link in both parts", () => {
+    const message = buildChange({});
+
+    expect(message.to).toBe("new@example.com");
+    expect(message.subject).toBe("Confirm your new email for Gatehouse");
+    expect(message.text).toContain("Hi Ada,");
+    expect(message.text).toContain(changeUrl);
+    expect(message.html).toContain(`href="${escapeHtml(changeUrl)}"`);
+  });
+
+  it("says how long the link works and that nothing changes until then", () => {
+    const { text } = buildChange({});
+
+    expect(text).toContain("works for 1 hour");
+    expect(text).toContain("keeps its current email address");
+    expect(text).toContain("you can ignore this email");
+  });
+
+  it("escapes the name and the link in the HTML part", () => {
+    const message = buildChange({
+      name: "<b>Eve</b>",
+      url: 'http://localhost:3000/x?a="><script>',
+    });
+
+    expect(message.html).not.toContain("<b>");
+    expect(message.html).not.toContain("<script>");
+    expect(message.html).toContain("Hi &lt;b&gt;Eve&lt;/b&gt;,");
   });
 });
 
