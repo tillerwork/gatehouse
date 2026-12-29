@@ -17,6 +17,8 @@ To deploy it with your own OAuth apps on Vercel and Neon, follow the
   authentication
 - Profile settings: edit your name and avatar, and change your email address
   (confirmed by a link to the new address)
+- Change your password from settings, signing out every other device by
+  default
 - Two-factor authentication (TOTP) with backup codes
 - Protected routes (`proxy.ts`) backed by server-side session checks
 - Dashboard with profile and linked accounts; link and unlink GitHub and
@@ -105,17 +107,18 @@ environment, by Better Auth. Counters are stored in the `rate_limit` table
 (run `pnpm db:migrate`), so all server instances share them. All limits live
 in [`src/lib/rate-limit.ts`](./src/lib/rate-limit.ts):
 
-| Endpoint                                       | Limit per IP                                   |
-| ---------------------------------------------- | ---------------------------------------------- |
-| `/sign-in/email`                               | 5 per minute                                   |
-| `/sign-up/email`                               | 5 per 10 minutes                               |
-| `/request-password-reset`                      | 3 per 10 minutes                               |
-| `/send-verification-email`                     | 3 per 10 minutes                               |
-| `/sign-in/magic-link`                          | 3 per 10 minutes                               |
-| `/magic-link/verify` (opening a sign-in link)  | 5 per minute (the magic link plugin's rule)    |
-| `/change-email`                                | 3 per 10 minutes                               |
-| other `/sign-in/*` (OAuth), `/change-password` | 3 per 10 seconds (Better Auth's built-in rule) |
-| everything else                                | 100 per minute                                 |
+| Endpoint                                      | Limit per IP                                   |
+| --------------------------------------------- | ---------------------------------------------- |
+| `/sign-in/email`                              | 5 per minute                                   |
+| `/sign-up/email`                              | 5 per 10 minutes                               |
+| `/request-password-reset`                     | 3 per 10 minutes                               |
+| `/send-verification-email`                    | 3 per 10 minutes                               |
+| `/sign-in/magic-link`                         | 3 per 10 minutes                               |
+| `/magic-link/verify` (opening a sign-in link) | 5 per minute (the magic link plugin's rule)    |
+| `/change-email`                               | 3 per 10 minutes                               |
+| `/change-password`                            | 3 per minute                                   |
+| other `/sign-in/*` (OAuth)                    | 3 per 10 seconds (Better Auth's built-in rule) |
+| everything else                               | 100 per minute                                 |
 
 Over a limit the API answers `429 Too Many Requests` with an `X-Retry-After`
 header (seconds to wait), and the endpoint does not run, so no email is sent
