@@ -30,9 +30,12 @@ To deploy it with your own OAuth apps on Vercel and Neon, follow the
 - Rate limiting on every auth endpoint, secure session cookies and trusted
   origins
 - Pluggable mailer (console in development, captured in tests)
+- Custom 404 and error pages with a way back home (and to the dashboard
+  when signed in); the error page offers a retry and never shows error
+  details
 - Local Postgres with Docker Compose and a seed script
-- Unit and integration tests against PGlite, and a Playwright end-to-end
-  smoke test
+- Unit and integration tests against PGlite, and Playwright end-to-end
+  tests (sign-up and sign-in smoke test, 404 page)
 
 All of it was built from [ROADMAP.md](./ROADMAP.md), one issue and one pull
 request per line.
@@ -183,9 +186,10 @@ live in [`src/lib/admin.ts`](./src/lib/admin.ts).
 
 ## End-to-end test
 
-`pnpm test:e2e` runs a Playwright smoke test (`e2e/`) in Chromium against a
-production build: it signs up with email and password, opens the
-verification link, signs in, checks the dashboard and signs out. It needs the
+`pnpm test:e2e` runs the Playwright tests (`e2e/`) in Chromium against a
+production build. The smoke test signs up with email and password, opens the
+verification link, signs in, checks the dashboard and signs out; another test
+checks that an unknown URL gets the app's 404 page. They need the
 database from `.env.local`, migrated:
 
 ```bash
