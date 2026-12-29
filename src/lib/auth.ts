@@ -7,6 +7,10 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { adminPluginOptions } from "@/lib/admin-plugin";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
+import {
+  isChangeEmailToken,
+  withChangeEmailCallback,
+} from "@/lib/change-email";
 import { requirePasswordToDeleteAccount } from "@/lib/delete-account-guard";
 import {
   VERIFICATION_TOKEN_TTL_SECONDS,
@@ -14,7 +18,11 @@ import {
 } from "@/lib/email-verification";
 import { env } from "@/lib/env";
 import { mailer as appMailer, type Mailer, type MailMessage } from "@/lib/mail";
-import { passwordResetEmail, verificationEmail } from "@/lib/mail/templates";
+import {
+  changeEmailEmail,
+  passwordResetEmail,
+  verificationEmail,
+} from "@/lib/mail/templates";
 import { organizationPluginOptions } from "@/lib/organization-plugin";
 import { passwordPolicy } from "@/lib/password-policy";
 import {
@@ -125,6 +133,12 @@ export type AuthDeps = {
  * whenever the account has one. Deleting the user removes their sessions,
  * linked accounts and two-factor data and clears the session cookie. The
  * flow is described in `delete-account.ts`.
+ *
+ * Users can change their email (`user.changeEmail`). Better Auth emails a
+ * link to the new address through `sendVerificationEmail` (told apart from
+ * sign-up links by `isChangeEmailToken`), and the email changes only when
+ * that link is opened; an address another account uses gets the same answer
+ * and no email. The flow is described in `change-email.ts`.
  */
 export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
   const mailer = deps.mailer ?? appMailer;
@@ -155,7 +169,20 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
     emailVerification: {
       sendOnSignUp: true,
       expiresIn: VERIFICATION_TOKEN_TTL_SECONDS,
-      async sendVerificationEmail({ user, url }) {
+      async sendVerificationEmail({ user, url, token }) {
+        // Better Auth sends change-email links through this callback too,
+        // with `user.email` already set to the new address.
+        if (isChangeEmailToken(token)) {
+          const message = changeEmailEmail({
+            to: user.email,
+            name: user.name,
+            url: withChangeEmailCallback(url),
+            appName: siteConfig.name,
+            expiresInSeconds: VERIFICATION_TOKEN_TTL_SECONDS,
+          });
+          sendInBackground(mailer, message, "change email", `user ${user.id}`);
+          return;
+        }
         const message = verificationEmail({
           to: user.email,
           name: user.name,
@@ -169,6 +196,7 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
     socialProviders: socialProvidersFrom(env),
     user: {
       deleteUser: { enabled: true },
+      changeEmail: { enabled: true },
     },
     hooks: {
       before: requirePasswordToDeleteAccount,

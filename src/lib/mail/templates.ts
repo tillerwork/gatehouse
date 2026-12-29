@@ -61,6 +61,57 @@ export function verificationEmail(input: VerificationEmailInput): MailMessage {
   return { to, subject, text, html };
 }
 
+export type ChangeEmailEmailInput = {
+  /** The new address; the link goes there. */
+  to: string;
+  /** The user's display name; may be empty. Escaped in the HTML part. */
+  name: string;
+  /** The full change-email link. */
+  url: string;
+  appName: string;
+  /** How long the link is valid, in seconds; shown in the message. */
+  expiresInSeconds: number;
+};
+
+/**
+ * The "confirm your new email address" message, sent to the new address
+ * when a signed-in user asks to change theirs. It does not name the
+ * account's current address: whoever reads this inbox may not be the person
+ * who typed it. The name and the link are escaped in the HTML.
+ */
+export function changeEmailEmail(input: ChangeEmailEmailInput): MailMessage {
+  const { to, name, url, appName, expiresInSeconds } = input;
+  const greeting = name.trim() ? `Hi ${name.trim()},` : "Hi,";
+  const validFor = describeDuration(expiresInSeconds);
+  const subject = `Confirm your new email for ${appName}`;
+  const ignore =
+    "If you did not ask for this, you can ignore this email; nothing changes until the link is opened.";
+
+  const text = [
+    greeting,
+    "",
+    `Someone asked to use this address for their ${appName} account. Confirm the change here:`,
+    "",
+    url,
+    "",
+    `The link works for ${validFor}. Until it is opened, the account keeps its current email address.`,
+    "",
+    ignore,
+  ].join("\n");
+
+  const safeUrl = escapeHtml(url);
+  const html = [
+    `<p>${escapeHtml(greeting)}</p>`,
+    `<p>Someone asked to use this address for their ${escapeHtml(appName)} account. Confirm the change here:</p>`,
+    `<p><a href="${safeUrl}">Confirm new email address</a></p>`,
+    `<p>Or paste this link into your browser:<br>${safeUrl}</p>`,
+    `<p>The link works for ${validFor}. Until it is opened, the account keeps its current email address.</p>`,
+    `<p>${ignore}</p>`,
+  ].join("\n");
+
+  return { to, subject, text, html };
+}
+
 export type PasswordResetEmailInput = {
   to: string;
   /** The user's display name; may be empty. Escaped in the HTML part. */
