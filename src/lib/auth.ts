@@ -25,6 +25,7 @@ import {
 } from "@/lib/mail/templates";
 import { organizationPluginOptions } from "@/lib/organization-plugin";
 import { passwordPolicy } from "@/lib/password-policy";
+import { profilePlugin } from "@/lib/profile-plugin";
 import {
   RESET_PASSWORD_TOKEN_TTL_SECONDS,
   withResetPasswordCallback,
@@ -237,6 +238,9 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   user's sessions and blocks sign-in until the ban is lifted or expires.
  *   Impersonation is off. Roles are in `admin.ts`, options in
  *   `admin-plugin.ts`.
+ * - `profilePlugin`: the app's own rules for `/update-user`, so a name is
+ *   1 to 80 characters and an avatar URL is `https:`, whoever sends the
+ *   request. The rules are in `profile.ts`, the hook in `profile-plugin.ts`.
  * - `nextCookies`: lets server actions set auth cookies.
  */
 export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
@@ -254,6 +258,7 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
         }),
       ),
       admin(adminPluginOptions()),
+      profilePlugin(),
       // Must stay the last plugin.
       nextCookies(),
     ],
