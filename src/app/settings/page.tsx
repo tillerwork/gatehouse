@@ -38,7 +38,7 @@ export default async function SettingsPage() {
             >
               <span className="font-medium">Profile</span>
               <span className="text-sm text-zinc-600 dark:text-zinc-400">
-                Change your email address.
+                Edit your name and avatar, and change your email address.
               </span>
             </Link>
           </li>

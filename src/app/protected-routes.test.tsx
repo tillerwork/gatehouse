@@ -307,6 +307,44 @@ describe("page content", () => {
     expect(html).toContain("Change email");
   });
 
+  it("profile settings start with the saved name and avatar", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+      name: "Ada Lovelace",
+      image: "https://avatars.example.test/ada.png",
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await ProfileSettingsPage());
+
+    expect(html).toContain("Name and avatar");
+    expect(html).toContain('value="Ada Lovelace"');
+    expect(html).toContain('value="https://avatars.example.test/ada.png"');
+    expect(html).toContain("Save profile");
+  });
+
+  it("the dashboard shows the name and avatar saved from profile settings", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+      name: "Ada Lovelace",
+    });
+    const { auth } = await import("@/lib/auth");
+    await auth.api.updateUser({
+      headers: login.headers,
+      body: {
+        name: "Ada King",
+        image: "https://images.example.test/ada-king.png",
+      },
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await DashboardPage());
+
+    expect(html).toContain("Signed in as Ada King.");
+    expect(html).toContain('src="https://images.example.test/ada-king.png"');
+    expect(html).not.toContain("Ada Lovelace");
+  });
+
   it("settings links to two-factor authentication with its status", async () => {
     const login = await createTestSession(database(), {
       email: `ada-${crypto.randomUUID()}@example.test`,
