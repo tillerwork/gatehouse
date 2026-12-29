@@ -162,6 +162,18 @@ describe("SocialSignInButtons", () => {
       "Sign-in was cancelled.",
     );
   });
+
+  it("leaves a failed sign-in link's error to the magic link notice", () => {
+    window.history.replaceState(
+      {},
+      "",
+      "/sign-in?via=magic-link&error=INVALID_TOKEN",
+    );
+
+    setup();
+
+    expect(screen.getByRole("alert").textContent).toBe("");
+  });
 });
 
 describe("SocialSignInButtons with GitHub and Google", () => {
