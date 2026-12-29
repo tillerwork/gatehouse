@@ -12,6 +12,9 @@ To deploy it with your own OAuth apps on Vercel and Neon, follow the
 
 - Sign-in with GitHub and Google (OAuth), each switched on by its env vars
 - Email and password sign-up with email verification and password reset
+- Passwordless sign-in with a one-time email link (magic link) for existing
+  accounts; links last 10 minutes and are off for accounts with two-factor
+  authentication
 - Profile settings: edit your name and avatar, and change your email address
   (confirmed by a link to the new address)
 - Two-factor authentication (TOTP) with backup codes
@@ -108,6 +111,8 @@ in [`src/lib/rate-limit.ts`](./src/lib/rate-limit.ts):
 | `/sign-up/email`                               | 5 per 10 minutes                               |
 | `/request-password-reset`                      | 3 per 10 minutes                               |
 | `/send-verification-email`                     | 3 per 10 minutes                               |
+| `/sign-in/magic-link`                          | 3 per 10 minutes                               |
+| `/magic-link/verify` (opening a sign-in link)  | 5 per minute (the magic link plugin's rule)    |
 | `/change-email`                                | 3 per 10 minutes                               |
 | other `/sign-in/*` (OAuth), `/change-password` | 3 per 10 seconds (Better Auth's built-in rule) |
 | everything else                                | 100 per minute                                 |
