@@ -91,19 +91,20 @@ cookies, trusted origins, rate-limit storage, a real mail provider).
 
 ## Scripts
 
-| Command            | What it does                            |
-| ------------------ | --------------------------------------- |
-| `pnpm dev`         | Start the dev server                    |
-| `pnpm build`       | Production build                        |
-| `pnpm lint`        | ESLint                                  |
-| `pnpm typecheck`   | TypeScript check                        |
-| `pnpm test`        | Unit and integration tests              |
-| `pnpm test:e2e`    | End-to-end smoke test (Playwright)      |
-| `pnpm format`      | Format with Prettier                    |
-| `pnpm db:up`       | Start the local Postgres in Docker      |
-| `pnpm db:seed`     | Apply migrations and add demo data      |
-| `pnpm db:migrate`  | Apply migrations to `DATABASE_URL`      |
-| `pnpm db:generate` | Write a migration after a schema change |
+| Command              | What it does                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------- |
+| `pnpm dev`           | Start the dev server                                                                        |
+| `pnpm build`         | Production build                                                                            |
+| `pnpm lint`          | ESLint                                                                                      |
+| `pnpm typecheck`     | TypeScript check                                                                            |
+| `pnpm test`          | Unit and integration tests                                                                  |
+| `pnpm test:coverage` | Unit and integration tests with a coverage report (`coverage/`); fails below the thresholds |
+| `pnpm test:e2e`      | End-to-end smoke test (Playwright)                                                          |
+| `pnpm format`        | Format with Prettier                                                                        |
+| `pnpm db:up`         | Start the local Postgres in Docker                                                          |
+| `pnpm db:seed`       | Apply migrations and add demo data                                                          |
+| `pnpm db:migrate`    | Apply migrations to `DATABASE_URL`                                                          |
+| `pnpm db:generate`   | Write a migration after a schema change                                                     |
 
 ## Rate limiting
 
