@@ -47,7 +47,9 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      # Unit tests with coverage; fails if src/lib/** drops below the
+      # thresholds in vitest.config.ts and prints the summary to the log.
+      - run: pnpm test:coverage
       - run: pnpm build
       # End-to-end smoke test against the build above (next start), with the
       # memory mailer and test-only endpoints set by playwright.config.ts.
