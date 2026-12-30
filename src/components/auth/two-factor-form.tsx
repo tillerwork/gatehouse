@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react";
 import {
   FormError,
   FormField,
-  submitButtonClass,
+  SubmitButton,
 } from "@/components/auth/form-field";
 import { authClient } from "@/lib/auth-client";
 import { authErrorMessage, callbackURLFromSearch } from "@/lib/auth-validation";
@@ -91,7 +91,7 @@ export function TwoFactorForm() {
       aria-busy={pending}
       className="flex flex-col gap-4"
     >
-      <FormError message={formError} />
+      <FormError message={formError} focusOnShow />
       {expired ? (
         <p className="text-sm">
           <Link href={SIGN_IN_PATH} className={linkClass}>
@@ -130,9 +130,9 @@ export function TwoFactorForm() {
           error={fieldError}
         />
       )}
-      <button type="submit" disabled={pending} className={submitButtonClass}>
-        {pending ? "Checking…" : "Verify"}
-      </button>
+      <SubmitButton pending={pending} pendingLabel="Checking…">
+        Verify
+      </SubmitButton>
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
         {mode === "totp" ? (
           <>

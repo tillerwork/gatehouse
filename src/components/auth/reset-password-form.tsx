@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import {
   FormError,
   FormField,
+  SubmitButton,
   focusFirstError,
   submitButtonClass,
 } from "@/components/auth/form-field";
@@ -111,7 +112,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
       aria-busy={pending}
       className="flex flex-col gap-4"
     >
-      <FormError message={formError} />
+      <FormError message={formError} focusOnShow />
       <FormField
         id="reset-password-password"
         name="password"
@@ -131,9 +132,9 @@ export function ResetPasswordForm({ token }: { token: string }) {
         required
         error={errors.confirmPassword}
       />
-      <button type="submit" disabled={pending} className={submitButtonClass}>
-        {pending ? "Saving…" : "Set new password"}
-      </button>
+      <SubmitButton pending={pending} pendingLabel="Saving…">
+        Set new password
+      </SubmitButton>
     </form>
   );
 }

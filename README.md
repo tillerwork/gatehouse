@@ -37,6 +37,9 @@ the [architecture overview](./docs/architecture.md).
 - Rate limiting on every auth endpoint, secure session cookies and trusted
   origins
 - Pluggable mailer (console in development, captured in tests)
+- Accessible auth forms: labelled fields with linked errors and autocomplete
+  hints, focus moved to the first problem after a failed submit, and submit
+  buttons marked busy while a request runs
 - Custom 404 and error pages with a way back home (and to the dashboard
   when signed in); the error page offers a retry and never shows error
   details

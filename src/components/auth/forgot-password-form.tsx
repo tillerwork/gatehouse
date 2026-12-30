@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import {
   FormError,
   FormField,
-  submitButtonClass,
+  SubmitButton,
 } from "@/components/auth/form-field";
 import { authClient } from "@/lib/auth-client";
 import { authErrorMessage, validateEmail } from "@/lib/auth-validation";
@@ -63,7 +63,7 @@ export function ForgotPasswordForm() {
       aria-busy={pending}
       className="flex flex-col gap-4"
     >
-      <FormError message={formError} />
+      <FormError message={formError} focusOnShow />
       <FormField
         id="forgot-password-email"
         name="email"
@@ -74,9 +74,9 @@ export function ForgotPasswordForm() {
         required
         error={emailError}
       />
-      <button type="submit" disabled={pending} className={submitButtonClass}>
-        {pending ? "Sending…" : "Send reset link"}
-      </button>
+      <SubmitButton pending={pending} pendingLabel="Sending…">
+        Send reset link
+      </SubmitButton>
       <div role="status" aria-live="polite">
         {sent ? (
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
