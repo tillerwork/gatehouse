@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CreateOrganizationForm } from "@/components/organizations/create-organization-form";
 import { InviteMemberForm } from "@/components/organizations/invite-member-form";
+import { LeaveOrganization } from "@/components/organizations/leave-organization";
 import { MemberList } from "@/components/organizations/member-list";
 import { OrganizationList } from "@/components/organizations/organization-list";
 import { canInvite } from "@/lib/invitations";
+import { canLeaveOrganization } from "@/lib/leave-organization";
 import { ORGANIZATIONS_SETTINGS_PATH } from "@/lib/organizations";
-import { memberActions } from "@/lib/permissions";
+import { isOwner, memberActions } from "@/lib/permissions";
 import {
   getActiveMembership,
   getActiveOrganizationMembers,
@@ -34,6 +36,9 @@ const linkClass =
  * can change members' roles and remove them, and owners can hand ownership
  * to someone else; the buttons follow `memberActions()` in
  * `permissions.ts`, and the server actions check the permission again.
+ *
+ * Every member can leave the active organization, except its only owner,
+ * who has to hand ownership over first (see `leave-organization.ts`).
  */
 export default async function OrganizationsSettingsPage() {
   const session = await requireSession({
@@ -64,6 +69,12 @@ export default async function OrganizationsSettingsPage() {
         };
       })
     : [];
+  const canLeave =
+    isActiveMember &&
+    canLeaveOrganization({
+      role: membership.role,
+      ownerCount: members.filter((row) => isOwner(row.role)).length,
+    });
 
   return (
     <div className="flex flex-col gap-6">
@@ -92,6 +103,13 @@ export default async function OrganizationsSettingsPage() {
         <InviteMemberForm
           organizationId={inviteTo.id}
           organizationName={inviteTo.name}
+        />
+      ) : null}
+      {active && isActiveMember ? (
+        <LeaveOrganization
+          organizationId={active.id}
+          organizationName={active.name}
+          canLeave={canLeave}
         />
       ) : null}
       <CreateOrganizationForm />
