@@ -50,6 +50,9 @@ function bodyFor(path: RateLimitedPath, email = newEmail()) {
   switch (path) {
     case "/sign-in/email":
       return { email, password: PASSWORD };
+    case "/sign-in/username":
+      // Unknown username: counted, then answered 401, so nobody signs in.
+      return { username: `limit_${emailCounter}`, password: PASSWORD };
     case "/sign-up/email":
       return { name: "Rate Limit", email, password: PASSWORD };
     case "/request-password-reset":
@@ -163,7 +166,7 @@ describe("rate limit settings", () => {
     expect(context.rateLimit.storage).toBe("database");
   });
 
-  it("have stricter rules for sign-in, sign-in links, sign-up, reset, verification, email and password changes, account deletion, invitations and passkey sign-in", () => {
+  it("have stricter rules for email and username sign-in, sign-in links, sign-up, reset, verification, email and password changes, account deletion, invitations and passkey sign-in", () => {
     expect(Object.keys(authRateLimitRules).sort()).toEqual([
       "/change-email",
       "/change-password",
@@ -174,6 +177,7 @@ describe("rate limit settings", () => {
       "/send-verification-email",
       "/sign-in/email",
       "/sign-in/magic-link",
+      "/sign-in/username",
       "/sign-up/email",
     ]);
 
