@@ -7,6 +7,8 @@ before real users sign up.
 
 For running the app on your machine with the local Docker database, start
 with [Getting started](../README.md#getting-started) in the README.
+For how the auth pieces fit together (proxy, Better Auth, the database, the
+mailer, the tests), read the [architecture overview](./architecture.md).
 
 ## Environment variables
 
