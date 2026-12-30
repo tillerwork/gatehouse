@@ -22,6 +22,10 @@ To deploy it with your own OAuth apps on Vercel and Neon, follow the
 - New passwords found in known data breaches (Have I Been Pwned) are refused
   on sign-up, password reset and password change
 - Two-factor authentication (TOTP) with backup codes
+- Passkeys (WebAuthn): add, name and delete them in security settings, and
+  sign in with one from the sign-in page; the device must check your
+  fingerprint, face or PIN, and passkeys only work on the host name of
+  `BETTER_AUTH_URL`
 - Protected routes (`proxy.ts`) backed by server-side session checks
 - Dashboard with profile and linked accounts; link and unlink GitHub and
   Google from settings
