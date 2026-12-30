@@ -26,7 +26,7 @@ vi.mock("@/lib/auth-client", () => {
   const call = (...args: unknown[]) => request(...args);
   return {
     authClient: {
-      signIn: { email: call, magicLink: call },
+      signIn: { email: call, username: call, magicLink: call },
       signUp: { email: call },
       requestPasswordReset: call,
       resetPassword: call,
@@ -69,7 +69,11 @@ const forms: FormCase[] = [
     name: "SignInForm",
     element: () => <SignInForm />,
     fields: [
-      { label: "Email", autocomplete: "email", valid: "person@example.com" },
+      {
+        label: "Email or username",
+        autocomplete: "username",
+        valid: "person@example.com",
+      },
       {
         label: "Password",
         autocomplete: "current-password",
@@ -78,7 +82,7 @@ const forms: FormCase[] = [
     ],
     submit: "Sign in",
     pendingLabel: "Signing in…",
-    emptyError: "Enter your email address.",
+    emptyError: "Enter your email or username.",
   },
   {
     name: "SignUpForm",
