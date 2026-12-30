@@ -13,6 +13,7 @@ const baseEnv: Env = {
   DATABASE_URL: "postgres://postgres:postgres@localhost:5432/gatehouse",
   MAIL_PROVIDER: "console",
   E2E_TEST_ENDPOINTS: false,
+  BREACHED_PASSWORD_CHECK: true,
 };
 
 const withGitHub: Env = {

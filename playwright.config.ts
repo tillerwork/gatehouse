@@ -6,8 +6,9 @@ import { defineConfig, devices } from "@playwright/test";
  *
  * The server runs with the memory mailer and the test-only endpoints
  * (`E2E_TEST_ENDPOINTS`, see `src/lib/test-mail-endpoint.ts`), so a test can
- * read the verification email without sending any real mail. Nothing calls
- * GitHub, Google or any other outside service.
+ * read the verification email without sending any real mail, and with the
+ * breached-password check off. Nothing calls GitHub, Google, Have I Been
+ * Pwned or any other outside service.
  */
 const port = 3000;
 const baseURL = `http://localhost:${port}`;
@@ -38,6 +39,8 @@ export default defineConfig({
       BETTER_AUTH_URL: baseURL,
       MAIL_PROVIDER: "memory",
       E2E_TEST_ENDPOINTS: "true",
+      // No calls to Have I Been Pwned (see src/lib/breached-password.ts).
+      BREACHED_PASSWORD_CHECK: "false",
     },
   },
 });

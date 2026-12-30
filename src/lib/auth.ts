@@ -5,6 +5,10 @@ import { nextCookies } from "better-auth/next-js";
 import { admin, magicLink, organization, twoFactor } from "better-auth/plugins";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { adminPluginOptions } from "@/lib/admin-plugin";
+import {
+  breachedPasswordPlugin,
+  type BreachedPasswordOptions,
+} from "@/lib/breached-password-plugin";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
 import {
@@ -69,6 +73,11 @@ export type AuthDb = PgDatabase<PgQueryResultHKT, typeof schema>;
 export type AuthDeps = {
   /** Sends verification, password reset and invitation emails. Defaults to the app's mailer. */
   mailer?: Mailer;
+  /**
+   * Overrides for the breached-password check. Defaults to on or off from
+   * `BREACHED_PASSWORD_CHECK`, with Have I Been Pwned as the lookup.
+   */
+  breachedPasswords?: Partial<BreachedPasswordOptions>;
 };
 
 /**
@@ -250,6 +259,12 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   user's sessions and blocks sign-in until the ban is lifted or expires.
  *   Impersonation is off. Roles are in `admin.ts`, options in
  *   `admin-plugin.ts`.
+ * - `breachedPasswordPlugin`: new passwords (sign-up, reset, change) that
+ *   appear in Have I Been Pwned are refused with 400 `PASSWORD_COMPROMISED`.
+ *   Only a 5-character hash prefix leaves the server, and the check fails
+ *   open (password accepted, one log line) when the service cannot answer.
+ *   `BREACHED_PASSWORD_CHECK=false` turns it off for the tests. See
+ *   `breached-password.ts`.
  * - `profilePlugin`: the app's own rules for `/update-user`, so a name is
  *   1 to 80 characters and an avatar URL is `https:`, whoever sends the
  *   request. The rules are in `profile.ts`, the hook in `profile-plugin.ts`.
@@ -280,6 +295,10 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
       // Before `admin`, so a banned account's link gets a redirect, not a 403.
       magicLinkGuardPlugin(),
       admin(adminPluginOptions()),
+      breachedPasswordPlugin({
+        enabled: env.BREACHED_PASSWORD_CHECK,
+        ...deps.breachedPasswords,
+      }),
       profilePlugin(),
       // Must stay the last plugin.
       nextCookies(),

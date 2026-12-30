@@ -93,6 +93,10 @@ export const envSchema = z
       .enum(["true", "false"], { error: 'must be "true" or "false"' })
       .default("false")
       .transform((value) => value === "true"),
+    BREACHED_PASSWORD_CHECK: z
+      .enum(["true", "false"], { error: 'must be "true" or "false"' })
+      .default("true")
+      .transform((value) => value === "true"),
   })
   .superRefine((values, ctx) => {
     for (const [name, keys] of Object.entries(oauthProviders)) {
