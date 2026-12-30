@@ -18,6 +18,9 @@ the [architecture overview](./docs/architecture.md).
   authentication
 - Profile settings: edit your name and avatar, and change your email address
   (confirmed by a link to the new address)
+- Username sign-in: pick a unique username in profile settings (stored lower
+  case, reserved names refused) and sign in with it or your email in the same
+  field; two-factor still applies
 - Change your password from settings, signing out every other device by
   default
 - New passwords found in known data breaches (Have I Been Pwned) are refused
@@ -124,6 +127,7 @@ in [`src/lib/rate-limit.ts`](./src/lib/rate-limit.ts):
 | Endpoint                                      | Limit per IP                                   |
 | --------------------------------------------- | ---------------------------------------------- |
 | `/sign-in/email`                              | 5 per minute                                   |
+| `/sign-in/username`                           | 5 per minute                                   |
 | `/sign-up/email`                              | 5 per 10 minutes                               |
 | `/request-password-reset`                     | 3 per 10 minutes                               |
 | `/send-verification-email`                    | 3 per 10 minutes                               |

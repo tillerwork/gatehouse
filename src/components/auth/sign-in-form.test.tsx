@@ -9,9 +9,13 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 // The real client would call the network; tests drive its result instead.
 const signInEmail = vi.fn();
+const signInUsername = vi.fn();
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
-    signIn: { email: (...args: unknown[]) => signInEmail(...args) },
+    signIn: {
+      email: (...args: unknown[]) => signInEmail(...args),
+      username: (...args: unknown[]) => signInUsername(...args),
+    },
   },
 }));
 
@@ -29,7 +33,7 @@ function setup() {
   render(<SignInForm />);
   return {
     user,
-    email: screen.getByLabelText("Email"),
+    email: screen.getByLabelText("Email or username"),
     password: screen.getByLabelText("Password"),
     submit: screen.getByRole("button", { name: "Sign in" }),
   };
@@ -39,8 +43,9 @@ describe("SignInForm", () => {
   it("labels every input and sets autocomplete hints", () => {
     const { email, password } = setup();
 
-    expect(email).toHaveProperty("type", "email");
-    expect(email.getAttribute("autocomplete")).toBe("email");
+    expect(email).toHaveProperty("type", "text");
+    expect(email.getAttribute("autocomplete")).toBe("username");
+    expect(email.getAttribute("autocapitalize")).toBe("none");
     expect(password).toHaveProperty("type", "password");
     expect(password.getAttribute("autocomplete")).toBe("current-password");
   });
@@ -50,10 +55,12 @@ describe("SignInForm", () => {
 
     await user.click(submit);
 
-    expect(screen.getByText("Enter your email address.")).toBeTruthy();
+    expect(screen.getByText("Enter your email or username.")).toBeTruthy();
     expect(screen.getByText("Enter your password.")).toBeTruthy();
     expect(email.getAttribute("aria-invalid")).toBe("true");
-    expect(email.getAttribute("aria-describedby")).toBe("sign-in-email-error");
+    expect(email.getAttribute("aria-describedby")).toBe(
+      "sign-in-identifier-error",
+    );
     expect(document.activeElement).toBe(email);
     expect(signInEmail).not.toHaveBeenCalled();
   });
@@ -61,12 +68,13 @@ describe("SignInForm", () => {
   it("rejects a malformed email before calling the server", async () => {
     const { user, email, password, submit } = setup();
 
-    await user.type(email, "not-an-email");
+    await user.type(email, "not-an@email");
     await user.type(password, "whatever");
     await user.click(submit);
 
     expect(screen.getByText(/valid email address/)).toBeTruthy();
     expect(signInEmail).not.toHaveBeenCalled();
+    expect(signInUsername).not.toHaveBeenCalled();
   });
 
   it("disables the submit button while the request is pending", async () => {
@@ -265,6 +273,61 @@ describe("SignInForm", () => {
 
     await waitFor(() =>
       expect(push).toHaveBeenCalledWith("/two-factor?callbackURL=%2Fdashboard"),
+    );
+  });
+
+  it("signs in with a username when the field has no @", async () => {
+    signInUsername.mockResolvedValue({ data: { user: {} }, error: null });
+    const { user, email, password, submit } = setup();
+
+    await user.type(email, "  Ada_L ");
+    await user.type(password, "secret password");
+    await user.click(submit);
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+    expect(signInUsername).toHaveBeenCalledWith({
+      username: "Ada_L",
+      password: "secret password",
+    });
+    expect(signInEmail).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an email", "person@example.com", "INVALID_EMAIL_OR_PASSWORD"],
+    ["a username", "ada_l", "INVALID_USERNAME_OR_PASSWORD"],
+  ])(
+    "shows the same message for a wrong password with %s",
+    async (_kind, identifier, code) => {
+      const error = { message: "Invalid credentials", status: 401, code };
+      signInEmail.mockResolvedValue({ data: null, error });
+      signInUsername.mockResolvedValue({ data: null, error });
+      const { user, email, password, submit } = setup();
+
+      await user.type(email, identifier);
+      await user.type(password, "wrong password");
+      await user.click(submit);
+
+      expect((await screen.findByRole("alert")).textContent).toBe(
+        "Invalid email, username or password",
+      );
+      expect(push).not.toHaveBeenCalled();
+    },
+  );
+
+  it("sends a username user with 2FA on to the code step", async () => {
+    window.history.replaceState({}, "", "/sign-in?callbackURL=%2Fsettings");
+    signInUsername.mockResolvedValue({
+      data: { twoFactorRedirect: true, twoFactorMethods: ["totp"] },
+      error: null,
+    });
+    const { user, email, password, submit } = setup();
+
+    await user.type(email, "ada_l");
+    await user.type(password, "secret password");
+    await user.click(submit);
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith("/two-factor?callbackURL=%2Fsettings"),
     );
   });
 });

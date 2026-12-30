@@ -3,7 +3,13 @@ import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { passkey } from "@better-auth/passkey";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
-import { admin, magicLink, organization, twoFactor } from "better-auth/plugins";
+import {
+  admin,
+  magicLink,
+  organization,
+  twoFactor,
+  username,
+} from "better-auth/plugins";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { adminPluginOptions } from "@/lib/admin-plugin";
 import {
@@ -45,6 +51,11 @@ import { cookieOptions, sessionOptions } from "@/lib/session-policy";
 import { siteConfig } from "@/lib/site";
 import { socialProvidersFrom } from "@/lib/social-providers";
 import { twoFactorPluginOptions } from "@/lib/two-factor";
+import {
+  IS_USERNAME_AVAILABLE_PATH,
+  usernameGuardPlugin,
+  usernamePluginOptions,
+} from "@/lib/username-plugin";
 
 /**
  * Sends an email without awaiting it; a failure is logged with only the kind
@@ -155,6 +166,10 @@ export type AuthDeps = {
  * sign-up links by `isChangeEmailToken`), and the email changes only when
  * that link is opened; an address another account uses gets the same answer
  * and no email. The flow is described in `change-email.ts`.
+ *
+ * `/is-username-available` (from the `username` plugin) is disabled: it
+ * would let anyone check usernames one by one without an account. The
+ * profile form learns that a name is taken when it saves.
  */
 export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
   const mailer = deps.mailer ?? appMailer;
@@ -220,6 +235,7 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
     rateLimit: rateLimitOptions,
     session: sessionOptions,
     trustedOrigins: env.BETTER_AUTH_TRUSTED_ORIGINS,
+    disabledPaths: [IS_USERNAME_AVAILABLE_PATH],
     advanced: {
       disableOriginCheck: false,
       disableCSRFCheck: false,
@@ -264,6 +280,14 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   in `passkey-plugin.ts`; sign-in answers are limited to 10 a minute per
  *   IP (`rate-limit.ts`). Banned accounts cannot sign in with one (the
  *   `admin` plugin refuses the session).
+ * - `username`: users pick a unique username on `/settings/profile` and
+ *   sign in with it and their password (`/sign-in/username`). Usernames
+ *   are stored lower case and follow the rules in `username.ts`, reserved
+ *   names included; `usernameGuardPlugin` (before it) explains a bad name,
+ *   refuses usernames on sign-up and answers a malformed username at
+ *   sign-in like an unknown one. Two-factor accounts still get the code
+ *   step. Options in `username-plugin.ts`; sign-in is limited like email
+ *   sign-in (`rate-limit.ts`).
  * - `admin`: app-level administrators (users whose `role` is `admin`) can
  *   list, search, ban and unban users from `/admin`. Banning ends the
  *   user's sessions and blocks sign-in until the ban is lifted or expires.
@@ -311,6 +335,9 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
         }),
       ),
       passkeyGuardPlugin(),
+      // Before `username`, so its checks and answers come first.
+      usernameGuardPlugin(),
+      username(usernamePluginOptions()),
       admin(adminPluginOptions()),
       breachedPasswordPlugin({
         enabled: env.BREACHED_PASSWORD_CHECK,

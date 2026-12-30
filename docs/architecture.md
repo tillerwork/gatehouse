@@ -101,18 +101,20 @@ organization or a user also check a permission (`hasPermission()`,
 Plugins are listed in `createAuth()` in [`src/lib/auth.ts`](../src/lib/auth.ts).
 Each one gets its options from a file of its own, so `auth.ts` stays a list.
 
-| Plugin                         | Why it is here                                                                                          | Options and rules                                                                                                            |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `twoFactor`                    | Optional TOTP codes with backup codes, asked for after the password                                     | [`src/lib/two-factor.ts`](../src/lib/two-factor.ts)                                                                          |
-| `organization`                 | Organizations, members, roles and email invitations; the active organization lives on the session       | [`src/lib/organization-plugin.ts`](../src/lib/organization-plugin.ts), [`src/lib/permissions.ts`](../src/lib/permissions.ts) |
-| `magicLink`                    | Passwordless sign-in by emailed link, for existing accounts only                                        | [`src/lib/magic-link-plugin.ts`](../src/lib/magic-link-plugin.ts)                                                            |
-| `magicLinkGuardPlugin` (app)   | Checks again when a link is opened, so a link never skips two-factor or a ban; must stay before `admin` | [`src/lib/magic-link-plugin.ts`](../src/lib/magic-link-plugin.ts)                                                            |
-| `passkey`                      | WebAuthn sign-in, with the relying party pinned to `BETTER_AUTH_URL`                                    | [`src/lib/passkey-plugin.ts`](../src/lib/passkey-plugin.ts)                                                                  |
-| `passkeyGuardPlugin` (app)     | Holds passkey names to 1 to 64 characters                                                               | [`src/lib/passkey-plugin.ts`](../src/lib/passkey-plugin.ts)                                                                  |
-| `admin`                        | App-level admins who list, ban and unban users at `/admin`; impersonation is off                        | [`src/lib/admin-plugin.ts`](../src/lib/admin-plugin.ts), [`src/lib/admin.ts`](../src/lib/admin.ts)                           |
-| `breachedPasswordPlugin` (app) | Refuses new passwords found in Have I Been Pwned; fails open                                            | [`src/lib/breached-password-plugin.ts`](../src/lib/breached-password-plugin.ts)                                              |
-| `profilePlugin` (app)          | Enforces the profile rules (name length, `https:` avatar) on `/update-user`, whoever sends it           | [`src/lib/profile-plugin.ts`](../src/lib/profile-plugin.ts)                                                                  |
-| `nextCookies`                  | Lets server actions set auth cookies; must stay last                                                    | Better Auth's own                                                                                                            |
+| Plugin                         | Why it is here                                                                                                                                | Options and rules                                                                                                            |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `twoFactor`                    | Optional TOTP codes with backup codes, asked for after the password                                                                           | [`src/lib/two-factor.ts`](../src/lib/two-factor.ts)                                                                          |
+| `organization`                 | Organizations, members, roles and email invitations; the active organization lives on the session                                             | [`src/lib/organization-plugin.ts`](../src/lib/organization-plugin.ts), [`src/lib/permissions.ts`](../src/lib/permissions.ts) |
+| `magicLink`                    | Passwordless sign-in by emailed link, for existing accounts only                                                                              | [`src/lib/magic-link-plugin.ts`](../src/lib/magic-link-plugin.ts)                                                            |
+| `magicLinkGuardPlugin` (app)   | Checks again when a link is opened, so a link never skips two-factor or a ban; must stay before `admin`                                       | [`src/lib/magic-link-plugin.ts`](../src/lib/magic-link-plugin.ts)                                                            |
+| `passkey`                      | WebAuthn sign-in, with the relying party pinned to `BETTER_AUTH_URL`                                                                          | [`src/lib/passkey-plugin.ts`](../src/lib/passkey-plugin.ts)                                                                  |
+| `passkeyGuardPlugin` (app)     | Holds passkey names to 1 to 64 characters                                                                                                     | [`src/lib/passkey-plugin.ts`](../src/lib/passkey-plugin.ts)                                                                  |
+| `usernameGuardPlugin` (app)    | Explains a bad username, refuses usernames on sign-up and answers a malformed one at sign-in like an unknown one; must stay before `username` | [`src/lib/username-plugin.ts`](../src/lib/username-plugin.ts)                                                                |
+| `username`                     | Sign-in with a unique, lower-case username and password; `/is-username-available` is disabled                                                 | [`src/lib/username-plugin.ts`](../src/lib/username-plugin.ts), [`src/lib/username.ts`](../src/lib/username.ts)               |
+| `admin`                        | App-level admins who list, ban and unban users at `/admin`; impersonation is off                                                              | [`src/lib/admin-plugin.ts`](../src/lib/admin-plugin.ts), [`src/lib/admin.ts`](../src/lib/admin.ts)                           |
+| `breachedPasswordPlugin` (app) | Refuses new passwords found in Have I Been Pwned; fails open                                                                                  | [`src/lib/breached-password-plugin.ts`](../src/lib/breached-password-plugin.ts)                                              |
+| `profilePlugin` (app)          | Enforces the profile rules (name length, `https:` avatar) on `/update-user`, whoever sends it                                                 | [`src/lib/profile-plugin.ts`](../src/lib/profile-plugin.ts)                                                                  |
+| `nextCookies`                  | Lets server actions set auth cookies; must stay last                                                                                          | Better Auth's own                                                                                                            |
 
 "(app)" marks small plugins written in this repo: each is a Better Auth
 plugin with a `before` hook that enforces a rule on the server, so a request
@@ -121,13 +123,14 @@ that skips the UI gets the same answer. One more app rule is a plain
 makes the password required to delete an account that has one.
 
 The client mirrors the server: [`src/lib/auth-client.ts`](../src/lib/auth-client.ts)
-adds the client half of `twoFactor`, `magicLink`, `passkey`, `organization`
-and `admin`, with the same roles from `permissions.ts` and `admin.ts`.
+adds the client half of `twoFactor`, `magicLink`, `passkey`, `username`,
+`organization` and `admin`, with the same roles from `permissions.ts` and `admin.ts`.
 
 Better Auth's docs for each: [2FA](https://better-auth.com/docs/plugins/2fa),
 [organization](https://better-auth.com/docs/plugins/organization),
 [magic link](https://better-auth.com/docs/plugins/magic-link),
 [passkey](https://better-auth.com/docs/plugins/passkey),
+[username](https://better-auth.com/docs/plugins/username),
 [admin](https://better-auth.com/docs/plugins/admin) and
 [hooks](https://better-auth.com/docs/concepts/hooks).
 
@@ -176,7 +179,7 @@ Every auth email goes through one interface, `Mailer` in
 
 The limits live in [`src/lib/rate-limit.ts`](../src/lib/rate-limit.ts): a
 default for every auth endpoint and stricter rules for sign-in, sign-up,
-password reset, magic links, passkey sign-in and the other endpoints
+password reset, magic links, passkey and username sign-in and the other endpoints
 attackers aim at. `auth.ts` passes them to Better Auth with
 `storage: "database"`, so the counters are rows in the `rate_limit` table
 (migration [`0001_rate_limit.sql`](../src/lib/db/migrations/0001_rate_limit.sql)).

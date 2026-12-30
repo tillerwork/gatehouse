@@ -4,6 +4,7 @@ import {
   magicLinkClient,
   organizationClient,
   twoFactorClient,
+  usernameClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import { adminAc, adminRoles } from "@/lib/admin";
@@ -38,6 +39,12 @@ import { ac, roles } from "@/lib/permissions";
  * `authClient.passkey.deletePasskey`. The settings page lists passkeys on
  * the server (`listPasskeys()` in `session.ts`).
  *
+ * `usernameClient` adds `authClient.signIn.username`, which the sign-in form
+ * uses when the "Email or username" field has no "@", and the `username`
+ * field on the session user. It mirrors the server's `displayUsername:
+ * false` (see `username-plugin.ts`). Usernames are set with
+ * `authClient.updateUser({ username })`.
+ *
  * `adminClient` adds `authClient.admin.*` and the `role` field on the
  * session user, with the same app roles as the server (`admin.ts`). The
  * admin page itself works through server actions; the client only reads
@@ -48,6 +55,7 @@ export const authClient = createAuthClient({
     twoFactorClient(),
     magicLinkClient(),
     passkeyClient(),
+    usernameClient({ displayUsername: false }),
     organizationClient({ ac, roles }),
     adminClient({ ac: adminAc, roles: adminRoles }),
   ],

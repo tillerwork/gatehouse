@@ -69,25 +69,34 @@ describe("validateNewPassword", () => {
 });
 
 describe("validateSignIn", () => {
-  it("passes valid input", () => {
+  it("passes an email or a username with a password", () => {
     expect(
-      validateSignIn({ email: "person@example.com", password: "x" }),
+      validateSignIn({ identifier: "person@example.com", password: "x" }),
     ).toEqual({});
+    expect(validateSignIn({ identifier: "ada_l", password: "x" })).toEqual({});
   });
 
   it("reports each missing or bad field", () => {
-    expect(validateSignIn({ email: "", password: "" })).toEqual({
-      email: "Enter your email address.",
+    expect(validateSignIn({ identifier: "", password: "" })).toEqual({
+      identifier: "Enter your email or username.",
       password: "Enter your password.",
     });
-    expect(validateSignIn({ email: "nope", password: "x" })).toEqual({
-      email: expect.stringMatching(/valid email address/),
+    expect(validateSignIn({ identifier: "   ", password: "x" })).toEqual({
+      identifier: "Enter your email or username.",
     });
+    expect(validateSignIn({ identifier: "nope@", password: "x" })).toEqual({
+      identifier: expect.stringMatching(/valid email address/),
+    });
+  });
+
+  it("leaves username rules to the server, so a bad one reads like a wrong one", () => {
+    expect(validateSignIn({ identifier: "a", password: "x" })).toEqual({});
+    expect(validateSignIn({ identifier: "admin", password: "x" })).toEqual({});
   });
 
   it("does not apply new-password length rules to existing passwords", () => {
     expect(
-      validateSignIn({ email: "person@example.com", password: "short" }),
+      validateSignIn({ identifier: "person@example.com", password: "short" }),
     ).toEqual({});
   });
 });
