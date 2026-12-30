@@ -54,6 +54,8 @@ export const defaultRateLimit = {
 export const authRateLimitRules = {
   /** Password guessing and credential stuffing: 5 tries a minute. */
   "/sign-in/email": { window: 60, max: 5 },
+  /** The same guessing, by username instead of email: 5 tries a minute. */
+  "/sign-in/username": { window: 60, max: 5 },
   /** Mass account creation and verification-email floods: 5 per 10 minutes. */
   "/sign-up/email": { window: 10 * 60, max: 5 },
   /** Reset-email floods against someone's inbox: 3 per 10 minutes. */
