@@ -19,6 +19,8 @@ To deploy it with your own OAuth apps on Vercel and Neon, follow the
   (confirmed by a link to the new address)
 - Change your password from settings, signing out every other device by
   default
+- New passwords found in known data breaches (Have I Been Pwned) are refused
+  on sign-up, password reset and password change
 - Two-factor authentication (TOTP) with backup codes
 - Protected routes (`proxy.ts`) backed by server-side session checks
 - Dashboard with profile and linked accounts; link and unlink GitHub and
@@ -131,6 +133,27 @@ and no password is checked. Only browser (HTTP) requests are counted, not
 `advanced.ipAddress.trustedProxies` or `ipAddressHeaders` in
 `src/lib/auth.ts` (see the
 [Better Auth docs](https://www.better-auth.com/docs/concepts/rate-limit)).
+
+## Breached passwords
+
+Sign-up, password reset and password change refuse a new password that
+appears in [Have I Been Pwned](https://haveibeenpwned.com/Passwords)'s list
+of breached passwords, with 400 `PASSWORD_COMPROMISED` and a message that
+asks for a different one (it never repeats the password). The lookup is
+Better Auth's `isPasswordCompromised`, which uses the k-anonymity range API:
+only the first 5 characters of the password's SHA-1 hash are sent, and the
+answer is padded.
+
+If the service cannot answer (an error, a network failure or no answer
+within 3 seconds), the check fails open: the password is accepted and the
+server logs one line with the reason, never the password. An outage at a
+third party should not stop sign-ups or password resets. The rules live in
+[`src/lib/breached-password.ts`](./src/lib/breached-password.ts), the hook in
+[`src/lib/breached-password-plugin.ts`](./src/lib/breached-password-plugin.ts).
+
+`BREACHED_PASSWORD_CHECK=false` turns the check off. The unit tests and the
+end-to-end test set it so they never call the network; keep it on
+everywhere else.
 
 ## Sessions and cookies
 
