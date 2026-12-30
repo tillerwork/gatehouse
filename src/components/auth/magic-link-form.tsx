@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { FormError, FormField } from "@/components/auth/form-field";
+import {
+  FormError,
+  FormField,
+  SubmitButton,
+} from "@/components/auth/form-field";
 import { authClient } from "@/lib/auth-client";
 import {
   authErrorMessage,
@@ -79,7 +83,7 @@ export function MagicLinkForm() {
       <h2 id="magic-link-heading" className="text-base font-medium">
         Sign in without a password
       </h2>
-      <FormError message={formError} />
+      <FormError message={formError} focusOnShow />
       <FormField
         id="magic-link-email"
         name="email"
@@ -91,9 +95,13 @@ export function MagicLinkForm() {
         required
         error={emailError}
       />
-      <button type="submit" disabled={pending} className={secondaryButtonClass}>
-        {pending ? "Sending…" : "Email me a sign-in link"}
-      </button>
+      <SubmitButton
+        pending={pending}
+        pendingLabel="Sending…"
+        className={secondaryButtonClass}
+      >
+        Email me a sign-in link
+      </SubmitButton>
       <div role="status" aria-live="polite">
         {sentTo ? (
           <div className="flex flex-col gap-1 text-sm text-zinc-600 dark:text-zinc-400">

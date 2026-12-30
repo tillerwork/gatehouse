@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import {
   FormError,
   FormField,
-  submitButtonClass,
+  SubmitButton,
 } from "@/components/auth/form-field";
 import { authClient } from "@/lib/auth-client";
 import { authErrorMessage, validateEmail } from "@/lib/auth-validation";
@@ -59,7 +59,7 @@ export function ResendVerificationForm() {
       aria-busy={pending}
       className="flex flex-col gap-4"
     >
-      <FormError message={formError} />
+      <FormError message={formError} focusOnShow />
       <FormField
         id="resend-verification-email"
         name="email"
@@ -70,9 +70,9 @@ export function ResendVerificationForm() {
         required
         error={emailError}
       />
-      <button type="submit" disabled={pending} className={submitButtonClass}>
-        {pending ? "Sending…" : "Send a new link"}
-      </button>
+      <SubmitButton pending={pending} pendingLabel="Sending…">
+        Send a new link
+      </SubmitButton>
       <div role="status" aria-live="polite">
         {sent ? (
           <p className="text-sm text-zinc-600 dark:text-zinc-400">

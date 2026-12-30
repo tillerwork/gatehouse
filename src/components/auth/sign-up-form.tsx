@@ -5,8 +5,8 @@ import { useState, type FormEvent } from "react";
 import {
   FormError,
   FormField,
+  SubmitButton,
   focusFirstError,
-  submitButtonClass,
 } from "@/components/auth/form-field";
 import { authClient } from "@/lib/auth-client";
 import { VERIFY_EMAIL_PATH } from "@/lib/email-verification";
@@ -81,7 +81,7 @@ export function SignUpForm() {
       aria-busy={pending}
       className="flex flex-col gap-4"
     >
-      <FormError message={formError} />
+      <FormError message={formError} focusOnShow />
       <FormField
         id="sign-up-name"
         name="name"
@@ -120,9 +120,9 @@ export function SignUpForm() {
         required
         error={errors.confirmPassword}
       />
-      <button type="submit" disabled={pending} className={submitButtonClass}>
-        {pending ? "Creating account…" : "Create account"}
-      </button>
+      <SubmitButton pending={pending} pendingLabel="Creating account…">
+        Create account
+      </SubmitButton>
     </form>
   );
 }

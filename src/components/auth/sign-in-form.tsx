@@ -6,8 +6,8 @@ import { useState, type FormEvent } from "react";
 import {
   FormError,
   FormField,
+  SubmitButton,
   focusFirstError,
-  submitButtonClass,
 } from "@/components/auth/form-field";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -88,7 +88,7 @@ export function SignInForm() {
       aria-busy={pending}
       className="flex flex-col gap-4"
     >
-      <FormError message={formError} />
+      <FormError message={formError} focusOnShow />
       {unverified ? (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
           No email?{" "}
@@ -127,9 +127,9 @@ export function SignInForm() {
           Forgot your password?
         </Link>
       </p>
-      <button type="submit" disabled={pending} className={submitButtonClass}>
-        {pending ? "Signing in…" : "Sign in"}
-      </button>
+      <SubmitButton pending={pending} pendingLabel="Signing in…">
+        Sign in
+      </SubmitButton>
     </form>
   );
 }
