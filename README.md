@@ -34,7 +34,8 @@ the [architecture overview](./docs/architecture.md).
 - Dashboard with profile and linked accounts; link and unlink GitHub and
   Google from settings
 - Active sessions page with revoke, and account deletion with confirmation
-- Organizations: create, switch, invite by email, accept and decline
+- Organizations: create, switch, invite by email, accept and decline, and
+  leave (the only owner has to hand ownership over first)
 - Organization roles (owner, admin, member) with an access-control helper
 - Admin page to list, search, ban and unban users
 - Rate limiting on every auth endpoint, secure session cookies and trusted
