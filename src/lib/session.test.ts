@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   account as accountTable,
+  passkey as passkeyTable,
   session as sessionTable,
 } from "@/lib/db/schema";
 import type { TestDb } from "@/lib/db/test-utils";
@@ -34,6 +35,7 @@ vi.stubEnv("DATABASE_URL", "postgres://app:pw@db.example.test:5432/app");
 const {
   getLinkedAccounts,
   getSession,
+  listPasskeys,
   requireActionSession,
   requireSession,
   UnauthorizedError,
@@ -374,5 +376,96 @@ describe("getLinkedAccounts", () => {
     const serialized = JSON.stringify(accounts);
     expect(serialized).not.toContain("hashed-password-value");
     expect(serialized).not.toContain("fake-oauth-access-token-value");
+  });
+});
+
+/** Saves a passkey row for `userId`; `auth.passkey.test.ts` adds real ones. */
+async function savePasskey(
+  userId: string,
+  values: Partial<typeof passkeyTable.$inferInsert> = {},
+) {
+  const id = crypto.randomUUID();
+  await database()
+    .insert(passkeyTable)
+    .values({
+      id,
+      userId,
+      name: "Work laptop",
+      publicKey: "public-key-bytes",
+      credentialID: `credential-${id}`,
+      counter: 0,
+      deviceType: "multiDevice",
+      backedUp: true,
+      transports: "internal",
+      createdAt: new Date("2026-12-01T10:00:00Z"),
+      aaguid: null,
+      ...values,
+    });
+  return id;
+}
+
+describe("listPasskeys", () => {
+  it("returns an empty list when the request has no cookie", async () => {
+    await expect(listPasskeys()).resolves.toEqual([]);
+  });
+
+  it("returns an empty list when the session has expired", async () => {
+    const login = await signInWithExpiredSession();
+    await savePasskey(login.user.id);
+
+    await expect(listPasskeys()).resolves.toEqual([]);
+  });
+
+  it("lists the signed-in user's passkeys, oldest first, with labels", async () => {
+    const login = await signIn();
+    const newer = await savePasskey(login.user.id, {
+      name: null,
+      aaguid: "08987058-cadc-4b81-b6e1-30de50dcbe96",
+      backedUp: false,
+      createdAt: new Date("2026-12-20T10:00:00Z"),
+    });
+    const older = await savePasskey(login.user.id);
+
+    await expect(listPasskeys()).resolves.toEqual([
+      {
+        id: older,
+        label: "Work laptop",
+        createdAt: new Date("2026-12-01T10:00:00Z"),
+        synced: true,
+      },
+      {
+        id: newer,
+        label: "Windows Hello",
+        createdAt: new Date("2026-12-20T10:00:00Z"),
+        synced: false,
+      },
+    ]);
+  });
+
+  it("never lists another user's passkeys", async () => {
+    const other = await createTestSession(database(), {
+      email: `other-${crypto.randomUUID()}@example.test`,
+    });
+    await savePasskey(other.user.id, { name: "Not yours" });
+    const login = await signIn();
+    const own = await savePasskey(login.user.id);
+
+    const passkeys = await listPasskeys();
+
+    expect(passkeys.map((item) => item.id)).toEqual([own]);
+  });
+
+  it("leaves out the credential id and public key", async () => {
+    const login = await signIn();
+    await savePasskey(login.user.id);
+
+    const [item] = await listPasskeys();
+
+    expect(Object.keys(item).sort()).toEqual([
+      "createdAt",
+      "id",
+      "label",
+      "synced",
+    ]);
   });
 });

@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
+import {
+  PasskeySettings,
+  type PasskeyRow,
+} from "@/components/settings/passkey-settings";
 import { TwoFactorSettings } from "@/components/settings/two-factor-settings";
-import { getLinkedAccounts, requireSession } from "@/lib/session";
+import { getLinkedAccounts, listPasskeys, requireSession } from "@/lib/session";
+import { formatSessionTime } from "@/lib/session-list";
 import { FORGOT_PASSWORD_PATH } from "@/lib/password-reset";
 import { siteConfig } from "@/lib/site";
 import { SECURITY_SETTINGS_PATH } from "@/lib/two-factor";
@@ -21,6 +26,8 @@ const linkClass =
  *   get a hint to set one through the reset flow instead.
  * - Two-factor authentication: turn it on (password, QR code, one code from
  *   the app), make new backup codes, or turn it off.
+ * - Passkeys: list them, add one with a name, or delete one (see
+ *   `passkey.ts`).
  * Every change goes to Better Auth, which checks the session and the
  * password again.
  */
@@ -28,7 +35,17 @@ export default async function SecuritySettingsPage() {
   const { user } = await requireSession({
     callbackURL: SECURITY_SETTINGS_PATH,
   });
-  const accounts = await getLinkedAccounts();
+  const [accounts, passkeys] = await Promise.all([
+    getLinkedAccounts(),
+    listPasskeys(),
+  ]);
+  const passkeyRows: PasskeyRow[] = passkeys.map((passkey) => ({
+    id: passkey.id,
+    label: passkey.label,
+    addedAt: passkey.createdAt?.toISOString() ?? null,
+    addedLabel: passkey.createdAt ? formatSessionTime(passkey.createdAt) : null,
+    synced: passkey.synced,
+  }));
   const hasPassword = accounts.some(
     (account) => account.providerId === "credential",
   );
@@ -41,7 +58,7 @@ export default async function SecuritySettingsPage() {
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight">Security</h1>
         <p className="text-zinc-600 dark:text-zinc-400">
-          Your password and two-factor authentication.
+          Your password, two-factor authentication and passkeys.
         </p>
       </div>
       <section
@@ -88,6 +105,22 @@ export default async function SecuritySettingsPage() {
           enabled={user.twoFactorEnabled === true}
           hasPassword={hasPassword}
         />
+      </section>
+      <section
+        aria-labelledby="passkeys-heading"
+        className="flex flex-col gap-4"
+      >
+        <div className="flex flex-col gap-1">
+          <h2 id="passkeys-heading" className="text-lg font-semibold">
+            Passkeys
+          </h2>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            Sign in with your fingerprint, face or device PIN instead of a
+            password. A passkey only works on this site, so it cannot be
+            phished.
+          </p>
+        </div>
+        <PasskeySettings rows={passkeyRows} />
       </section>
     </div>
   );

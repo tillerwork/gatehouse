@@ -10,6 +10,7 @@ import {
 } from "@/lib/admin";
 import { auth } from "@/lib/auth";
 import type { OrganizationSummary } from "@/lib/organizations";
+import { passkeyLabel } from "@/lib/passkey-plugin";
 import {
   type AssignableRole,
   isOwner,
@@ -65,6 +66,45 @@ export const getLinkedAccounts = cache(async (): Promise<LinkedAccount[]> => {
     providerId,
     createdAt: new Date(createdAt),
   }));
+});
+
+/**
+ * One passkey of the signed-in user, as `/settings/security` shows it. The
+ * credential id and public key are left out: pages only need a label.
+ */
+export type UserPasskey = {
+  /** The passkey row's id; `authClient.passkey.deletePasskey` takes it. */
+  id: string;
+  /** The name the user gave it, else the authenticator's, else "Passkey". */
+  label: string;
+  /** When it was added, if known. */
+  createdAt: Date | null;
+  /** True when the authenticator syncs it to the user's other devices. */
+  synced: boolean;
+};
+
+/**
+ * The passkeys of the current request's user, oldest first, or `[]` when
+ * nobody is signed in. Better Auth looks them up for the session's own user
+ * (`listPasskeys`), so a request can never list someone else's.
+ *
+ * Wrapped in React `cache` like `getSession`. Protected pages still call
+ * `requireSession()` first; this does not redirect.
+ */
+export const listPasskeys = cache(async (): Promise<UserPasskey[]> => {
+  const session = await getSession();
+  if (!session) return [];
+  const passkeys = await auth.api.listPasskeys({ headers: await headers() });
+  return passkeys
+    .map((passkey) => ({
+      id: passkey.id,
+      label: passkeyLabel(passkey),
+      createdAt: passkey.createdAt ? new Date(passkey.createdAt) : null,
+      synced: passkey.backedUp === true,
+    }))
+    .sort(
+      (a, b) => (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0),
+    );
 });
 
 /**

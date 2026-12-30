@@ -21,6 +21,7 @@ export default defineConfig({
         "src/**/__fixtures__/**",
         // Test-only helpers.
         "src/lib/auth-test-utils.ts",
+        "src/lib/passkey-test-utils.ts",
         "src/lib/test-client-ip.ts",
         "src/lib/totp-test-utils.ts",
         "src/lib/db/test-utils.ts",

@@ -20,7 +20,7 @@ them.
 
 | Variable                      | Required                 | What it is                                                                                                                                                               | Production value                                                  |
 | ----------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| `BETTER_AUTH_URL`             | Yes                      | Base URL of the app (http or https). Email links, OAuth callback URLs and the trusted origin are built from it.                                                          | Your canonical HTTPS origin, e.g. `https://app.example.com`       |
+| `BETTER_AUTH_URL`             | Yes                      | Base URL of the app (http or https). Email links, OAuth callback URLs, the trusted origin and the passkey relying party (its host name) are built from it.               | Your canonical HTTPS origin, e.g. `https://app.example.com`       |
 | `BETTER_AUTH_SECRET`          | Yes                      | At least 32 characters. Signs session cookies and encrypts two-factor secrets. See [Generate the secret](#generate-the-secret).                                          | A new random value, used only in production                       |
 | `BETTER_AUTH_TRUSTED_ORIGINS` | No                       | Other origins allowed to call the auth API, comma-separated, scheme and host only. The origin of `BETTER_AUTH_URL` is always trusted.                                    | Empty, or only other sites you control. Never `localhost`         |
 | `DATABASE_URL`                | Yes                      | Postgres connection string used by the app and by `pnpm db:migrate`.                                                                                                     | Neon's pooled connection string (set by the Vercel integration)   |
@@ -215,7 +215,9 @@ Click **Deploy** (or redeploy after changing settings). When it is live:
 When you add a custom domain later, change `BETTER_AUTH_URL` and the OAuth
 callback URLs to it, and redirect the `*.vercel.app` domain to it in
 **Settings → Domains**. Sign-in, email links and OAuth callbacks all use
-`BETTER_AUTH_URL`, so keep one canonical domain.
+`BETTER_AUTH_URL`, so keep one canonical domain. Passkeys are bound to its
+host name too: passkeys added on the `*.vercel.app` domain stop working on
+the new one, and users add them again from their security settings.
 
 ### Preview deployments
 

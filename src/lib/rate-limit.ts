@@ -64,6 +64,14 @@ export const authRateLimitRules = {
    * `/magic-link/verify`, keeps the plugin's own 5 a minute.)
    */
   "/sign-in/magic-link": { window: 10 * 60, max: 3 },
+  /**
+   * Passkey sign-in answers: 10 a minute. Each answer needs a fresh
+   * challenge and a signature from the user's authenticator, so this mostly
+   * stops floods of made-up answers; it still leaves room for a user who
+   * cancels the browser's dialog a few times. (Adding a passkey needs a
+   * signed-in, fresh session and keeps the default limit.)
+   */
+  "/passkey/verify-authentication": { window: 60, max: 10 },
   /** Verification resends ("Send the link again"): 3 per 10 minutes. */
   "/send-verification-email": { window: 10 * 60, max: 3 },
   /**

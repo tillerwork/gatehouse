@@ -1,5 +1,6 @@
 import "server-only";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { passkey } from "@better-auth/passkey";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
 import { admin, magicLink, organization, twoFactor } from "better-auth/plugins";
@@ -32,6 +33,7 @@ import {
   verificationEmail,
 } from "@/lib/mail/templates";
 import { organizationPluginOptions } from "@/lib/organization-plugin";
+import { passkeyGuardPlugin, passkeyPluginOptions } from "@/lib/passkey-plugin";
 import { passwordPolicy } from "@/lib/password-policy";
 import { profilePlugin } from "@/lib/profile-plugin";
 import {
@@ -254,6 +256,14 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   a ban. The flow is in `magic-link.ts`, the options in
  *   `magic-link-plugin.ts`; requests are limited to 3 per 10 minutes per IP
  *   (`rate-limit.ts`).
+ * - `passkey`: users add passkeys (WebAuthn) on `/settings/security` and
+ *   sign in with one from `/sign-in`. The relying party ID and origin come
+ *   from `BETTER_AUTH_URL`, the authenticator must verify the user, and
+ *   adding one needs a fresh session. `passkeyGuardPlugin` holds passkey
+ *   names to 1 to 64 characters. The flow is in `passkey.ts`, the options
+ *   in `passkey-plugin.ts`; sign-in answers are limited to 10 a minute per
+ *   IP (`rate-limit.ts`). Banned accounts cannot sign in with one (the
+ *   `admin` plugin refuses the session).
  * - `admin`: app-level administrators (users whose `role` is `admin`) can
  *   list, search, ban and unban users from `/admin`. Banning ends the
  *   user's sessions and blocks sign-in until the ban is lifted or expires.
@@ -294,6 +304,13 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
       ),
       // Before `admin`, so a banned account's link gets a redirect, not a 403.
       magicLinkGuardPlugin(),
+      passkey(
+        passkeyPluginOptions({
+          baseURL: env.BETTER_AUTH_URL,
+          appName: siteConfig.name,
+        }),
+      ),
+      passkeyGuardPlugin(),
       admin(adminPluginOptions()),
       breachedPasswordPlugin({
         enabled: env.BREACHED_PASSWORD_CHECK,
