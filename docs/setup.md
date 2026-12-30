@@ -18,18 +18,19 @@ copy it to `.env.local` for local work. In production, set them in your
 host's settings (Vercel: Settings → Environment Variables) and never commit
 them.
 
-| Variable                      | Required                 | What it is                                                                                                                            | Production value                                                  |
-| ----------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `BETTER_AUTH_URL`             | Yes                      | Base URL of the app (http or https). Email links, OAuth callback URLs and the trusted origin are built from it.                       | Your canonical HTTPS origin, e.g. `https://app.example.com`       |
-| `BETTER_AUTH_SECRET`          | Yes                      | At least 32 characters. Signs session cookies and encrypts two-factor secrets. See [Generate the secret](#generate-the-secret).       | A new random value, used only in production                       |
-| `BETTER_AUTH_TRUSTED_ORIGINS` | No                       | Other origins allowed to call the auth API, comma-separated, scheme and host only. The origin of `BETTER_AUTH_URL` is always trusted. | Empty, or only other sites you control. Never `localhost`         |
-| `DATABASE_URL`                | Yes                      | Postgres connection string used by the app and by `pnpm db:migrate`.                                                                  | Neon's pooled connection string (set by the Vercel integration)   |
-| `GITHUB_CLIENT_ID`            | No (set both or neither) | Client ID of your GitHub OAuth app. With both GitHub values set, "Continue with GitHub" appears.                                      | From the production GitHub OAuth app                              |
-| `GITHUB_CLIENT_SECRET`        | No (set both or neither) | Client secret of the same GitHub OAuth app.                                                                                           | From the production GitHub OAuth app                              |
-| `GOOGLE_CLIENT_ID`            | No (set both or neither) | Client ID of your Google OAuth client. With both Google values set, "Continue with Google" appears.                                   | From the production Google OAuth client                           |
-| `GOOGLE_CLIENT_SECRET`        | No (set both or neither) | Client secret of the same Google OAuth client.                                                                                        | From the production Google OAuth client                           |
-| `MAIL_PROVIDER`               | No (default `console`)   | Where outgoing email goes: `console` prints it to the server log, `memory` keeps it in memory for tests.                              | A real provider you add (see [Send real email](#send-real-email)) |
-| `E2E_TEST_ENDPOINTS`          | No (default `false`)     | `true` turns on the test-only endpoints of the end-to-end test, and only together with `MAIL_PROVIDER=memory`.                        | Leave unset or `false`                                            |
+| Variable                      | Required                 | What it is                                                                                                                                                               | Production value                                                  |
+| ----------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| `BETTER_AUTH_URL`             | Yes                      | Base URL of the app (http or https). Email links, OAuth callback URLs and the trusted origin are built from it.                                                          | Your canonical HTTPS origin, e.g. `https://app.example.com`       |
+| `BETTER_AUTH_SECRET`          | Yes                      | At least 32 characters. Signs session cookies and encrypts two-factor secrets. See [Generate the secret](#generate-the-secret).                                          | A new random value, used only in production                       |
+| `BETTER_AUTH_TRUSTED_ORIGINS` | No                       | Other origins allowed to call the auth API, comma-separated, scheme and host only. The origin of `BETTER_AUTH_URL` is always trusted.                                    | Empty, or only other sites you control. Never `localhost`         |
+| `DATABASE_URL`                | Yes                      | Postgres connection string used by the app and by `pnpm db:migrate`.                                                                                                     | Neon's pooled connection string (set by the Vercel integration)   |
+| `GITHUB_CLIENT_ID`            | No (set both or neither) | Client ID of your GitHub OAuth app. With both GitHub values set, "Continue with GitHub" appears.                                                                         | From the production GitHub OAuth app                              |
+| `GITHUB_CLIENT_SECRET`        | No (set both or neither) | Client secret of the same GitHub OAuth app.                                                                                                                              | From the production GitHub OAuth app                              |
+| `GOOGLE_CLIENT_ID`            | No (set both or neither) | Client ID of your Google OAuth client. With both Google values set, "Continue with Google" appears.                                                                      | From the production Google OAuth client                           |
+| `GOOGLE_CLIENT_SECRET`        | No (set both or neither) | Client secret of the same Google OAuth client.                                                                                                                           | From the production Google OAuth client                           |
+| `MAIL_PROVIDER`               | No (default `console`)   | Where outgoing email goes: `console` prints it to the server log, `memory` keeps it in memory for tests.                                                                 | A real provider you add (see [Send real email](#send-real-email)) |
+| `E2E_TEST_ENDPOINTS`          | No (default `false`)     | `true` turns on the test-only endpoints of the end-to-end test, and only together with `MAIL_PROVIDER=memory`.                                                           | Leave unset or `false`                                            |
+| `BREACHED_PASSWORD_CHECK`     | No (default `true`)      | `true` refuses new passwords found in Have I Been Pwned (only a 5-character hash prefix is sent; fails open if the service is down). `false` is for the automated tests. | Leave unset or `true`                                             |
 
 `env.ts` refuses to start when only one of a provider's two values is set, so
 a half-configured provider never shows a broken button. Leave both empty to
@@ -303,6 +304,9 @@ Go through this before real users sign up.
       (see [Send real email](#send-real-email)). Never `memory` in
       production: messages would be kept in memory and lost.
 - [ ] **No test endpoints.** `E2E_TEST_ENDPOINTS` is unset or `false`.
+- [ ] **Breached-password check on.** `BREACHED_PASSWORD_CHECK` is unset or
+      `true`, and the server can reach `api.pwnedpasswords.com` (see
+      [Breached passwords](../README.md#breached-passwords)).
 - [ ] **OAuth apps.** The production GitHub and Google apps use
       `<BETTER_AUTH_URL>/api/auth/callback/github` and `/google`, the Google
       app is published, and the local apps' secrets are not used in

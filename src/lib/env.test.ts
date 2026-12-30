@@ -172,6 +172,34 @@ describe("parseEnv", () => {
     }
   });
 
+  it("keeps BREACHED_PASSWORD_CHECK on unless it is exactly false", async () => {
+    const { parseEnv } = await loadEnvModule();
+    expect(parseEnv(validEnv).BREACHED_PASSWORD_CHECK).toBe(true);
+    expect(
+      parseEnv({ ...validEnv, BREACHED_PASSWORD_CHECK: " " })
+        .BREACHED_PASSWORD_CHECK,
+    ).toBe(true);
+    expect(
+      parseEnv({ ...validEnv, BREACHED_PASSWORD_CHECK: "true" })
+        .BREACHED_PASSWORD_CHECK,
+    ).toBe(true);
+    expect(
+      parseEnv({ ...validEnv, BREACHED_PASSWORD_CHECK: "false" })
+        .BREACHED_PASSWORD_CHECK,
+    ).toBe(false);
+  });
+
+  it("fails on any other BREACHED_PASSWORD_CHECK value", async () => {
+    const { parseEnv } = await loadEnvModule();
+    for (const value of ["0", "no", "off", "FALSE"]) {
+      expect(
+        problemsOf(() =>
+          parseEnv({ ...validEnv, BREACHED_PASSWORD_CHECK: value }),
+        ),
+      ).toEqual(['BREACHED_PASSWORD_CHECK: must be "true" or "false"']);
+    }
+  });
+
   it("defaults BETTER_AUTH_TRUSTED_ORIGINS to no extra origins", async () => {
     const { parseEnv } = await loadEnvModule();
     expect(parseEnv(validEnv).BETTER_AUTH_TRUSTED_ORIGINS).toEqual([]);
