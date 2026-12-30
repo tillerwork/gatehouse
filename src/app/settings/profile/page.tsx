@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { ChangeEmailForm } from "@/components/settings/change-email-form";
 import { ChangeEmailNotice } from "@/components/settings/change-email-notice";
 import { ProfileForm } from "@/components/settings/profile-form";
+import { UsernameForm } from "@/components/settings/username-form";
 import { PROFILE_SETTINGS_PATH } from "@/lib/change-email";
 import { requireSession } from "@/lib/session";
 import { siteConfig } from "@/lib/site";
@@ -17,7 +18,8 @@ const linkClass =
 
 /**
  * Profile settings: edit the display name and avatar (`ProfileForm`, rules
- * in `profile.ts`) and change the account's email address. Change-email
+ * in `profile.ts`), set the username used to sign in (`UsernameForm`, rules
+ * in `username.ts`) and change the account's email address. Change-email
  * links land here (`?email=changed`, with an `error` when the link was bad),
  * and `ChangeEmailNotice` says how it went. The flow is in `change-email.ts`.
  */
@@ -43,6 +45,7 @@ export default async function ProfileSettingsPage() {
         name={user.name ?? ""}
         image={user.image ?? null}
       />
+      <UsernameForm username={user.username ?? null} />
       <ChangeEmailForm currentEmail={user.email} />
     </div>
   );

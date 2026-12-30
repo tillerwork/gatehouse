@@ -22,9 +22,20 @@ import {
 import { VERIFY_EMAIL_PATH } from "@/lib/email-verification";
 import { FORGOT_PASSWORD_PATH } from "@/lib/password-reset";
 import { isTwoFactorRedirect, twoFactorPageURL } from "@/lib/two-factor";
+import {
+  INVALID_CREDENTIALS_MESSAGE,
+  isInvalidCredentials,
+  signInIdentifier,
+} from "@/lib/username";
 
-const FIELD_ORDER = ["email", "password"] as const;
+const FIELD_ORDER = ["identifier", "password"] as const;
 
+/**
+ * Signs in with an email or a username (one field, see `signInIdentifier`)
+ * and a password: `authClient.signIn.email` for an email,
+ * `authClient.signIn.username` otherwise. A wrong password and an unknown
+ * email or username get the same message either way.
+ */
 export function SignInForm() {
   const router = useRouter();
   const [errors, setErrors] = useState<FieldErrors<SignInValues>>({});
@@ -38,7 +49,7 @@ export function SignInForm() {
     const form = event.currentTarget;
     const data = new FormData(form);
     const values: SignInValues = {
-      email: String(data.get("email") ?? ""),
+      identifier: String(data.get("identifier") ?? ""),
       password: String(data.get("password") ?? ""),
     };
 
@@ -55,12 +66,23 @@ export function SignInForm() {
     try {
       // No `callbackURL` is sent: the client would then navigate with a full
       // page load. We navigate ourselves, to an already-sanitized path.
-      const { data, error } = await authClient.signIn.email({
-        email: values.email.trim(),
-        password: values.password,
-      });
+      const identifier = signInIdentifier(values.identifier);
+      const { data, error } =
+        identifier.kind === "email"
+          ? await authClient.signIn.email({
+              email: identifier.email,
+              password: values.password,
+            })
+          : await authClient.signIn.username({
+              username: identifier.username,
+              password: values.password,
+            });
       if (error) {
-        setFormError(authErrorMessage(error));
+        setFormError(
+          isInvalidCredentials(error)
+            ? INVALID_CREDENTIALS_MESSAGE
+            : authErrorMessage(error),
+        );
         // Only sent after a correct password, so it reveals nothing new.
         setUnverified(isEmailNotVerified(error));
         setPending(false);
@@ -101,14 +123,15 @@ export function SignInForm() {
         </p>
       ) : null}
       <FormField
-        id="sign-in-email"
-        name="email"
-        label="Email"
-        type="email"
-        autoComplete="email"
-        inputMode="email"
+        id="sign-in-identifier"
+        name="identifier"
+        label="Email or username"
+        type="text"
+        autoComplete="username"
+        autoCapitalize="none"
+        spellCheck={false}
         required
-        error={errors.email}
+        error={errors.identifier}
       />
       <FormField
         id="sign-in-password"

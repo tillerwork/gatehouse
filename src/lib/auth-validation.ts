@@ -10,7 +10,8 @@ import { passwordPolicy } from "@/lib/password-policy";
  */
 
 export type SignInValues = {
-  email: string;
+  /** An email address or a username, as typed in the one sign-in field. */
+  identifier: string;
   password: string;
 };
 
@@ -63,8 +64,16 @@ export function validateSignIn(
   values: SignInValues,
 ): FieldErrors<SignInValues> {
   const errors: FieldErrors<SignInValues> = {};
-  const email = validateEmail(values.email);
-  if (email) errors.email = email;
+  const identifier = values.identifier.trim();
+  if (!identifier) {
+    errors.identifier = "Enter your email or username.";
+  } else if (identifier.includes("@")) {
+    // Only emails get a format check. A username that breaks the rules
+    // cannot belong to anyone, so the server's "invalid email, username or
+    // password" is the right answer for it.
+    const email = validateEmail(identifier);
+    if (email) errors.identifier = email;
+  }
   // Only presence is checked: an existing password is whatever the server
   // accepts, and hinting at length rules here would leak nothing useful.
   if (!values.password) errors.password = "Enter your password.";
