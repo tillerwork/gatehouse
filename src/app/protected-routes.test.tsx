@@ -12,6 +12,7 @@ import {
   invitation as invitationTable,
   member as memberTable,
   organization as organizationTable,
+  passkey as passkeyTable,
   session as sessionTable,
   user as userTable,
 } from "@/lib/db/schema";
@@ -443,6 +444,55 @@ describe("page content", () => {
     expect(html).toMatch(/Status: <\/span><span>On<\/span>/);
     expect(html).toContain("Make new backup codes");
     expect(html).toContain("Turn off two-factor authentication");
+  });
+
+  it("security settings list the user's passkeys, and only theirs", async () => {
+    const other = await createTestSession(database(), {
+      email: `other-${crypto.randomUUID()}@example.test`,
+    });
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    for (const [userId, name] of [
+      [login.user.id, "Work laptop"],
+      [other.user.id, "Someone else's phone"],
+    ]) {
+      await database()
+        .insert(passkeyTable)
+        .values({
+          id: crypto.randomUUID(),
+          userId,
+          name,
+          publicKey: "public-key-bytes",
+          credentialID: `credential-${crypto.randomUUID()}`,
+          counter: 0,
+          deviceType: "multiDevice",
+          backedUp: true,
+          createdAt: new Date("2026-12-26T17:30:00Z"),
+        });
+    }
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SecuritySettingsPage());
+
+    expect(html).toContain(">Passkeys</h2>");
+    expect(html).toContain("Work laptop");
+    expect(html).toContain("Dec 26, 2026, 5:30 PM UTC");
+    expect(html).toContain("Delete the passkey Work laptop");
+    expect(html).not.toContain("Someone else");
+    expect(html).not.toContain("public-key-bytes");
+  });
+
+  it("security settings say when there are no passkeys yet", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SecuritySettingsPage());
+
+    expect(html).toContain(">Passkeys</h2>");
+    expect(html).toContain("You have no passkeys yet.");
   });
 
   it("settings has a danger zone that asks a password user for both", async () => {

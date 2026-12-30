@@ -58,6 +58,32 @@ describe("sign-in page", () => {
     expect(within(form).getByLabelText("Email").id).toBe("magic-link-email");
   });
 
+  it("offers a passkey sign-in when the browser supports passkeys", () => {
+    vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
+    try {
+      render(<SignInPage />);
+
+      expect(
+        screen.getByRole("button", { name: "Sign in with a passkey" }),
+      ).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("leaves the passkey button out when the browser has no passkeys", () => {
+    vi.stubGlobal("PublicKeyCredential", undefined);
+    try {
+      render(<SignInPage />);
+
+      expect(
+        screen.queryByRole("button", { name: "Sign in with a passkey" }),
+      ).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("explains why a sign-in link did not work", () => {
     search = new URLSearchParams("via=magic-link&error=INVALID_TOKEN");
 
