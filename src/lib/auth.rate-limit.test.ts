@@ -68,6 +68,9 @@ function bodyFor(path: RateLimitedPath, email = newEmail()) {
     case "/change-password":
       // Signed out too: counted, then answered 401, so no password is checked.
       return { currentPassword: PASSWORD, newPassword: `${PASSWORD}!` };
+    case "/passkey/verify-authentication":
+      // No challenge cookie: counted, then answered 400, so nobody signs in.
+      return { response: { id: "unknown", response: {} } };
     case "/organization/invite-member":
       // Signed out too: counted, then answered 401, so no email goes out.
       return { email, role: "member", organizationId: "org-1" };
@@ -160,12 +163,13 @@ describe("rate limit settings", () => {
     expect(context.rateLimit.storage).toBe("database");
   });
 
-  it("have stricter rules for sign-in, sign-in links, sign-up, reset, verification, email and password changes, account deletion and invitations", () => {
+  it("have stricter rules for sign-in, sign-in links, sign-up, reset, verification, email and password changes, account deletion, invitations and passkey sign-in", () => {
     expect(Object.keys(authRateLimitRules).sort()).toEqual([
       "/change-email",
       "/change-password",
       "/delete-user",
       "/organization/invite-member",
+      "/passkey/verify-authentication",
       "/request-password-reset",
       "/send-verification-email",
       "/sign-in/email",
