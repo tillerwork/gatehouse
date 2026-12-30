@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { MagicLinkForm } from "@/components/auth/magic-link-form";
 import { MagicLinkNotice } from "@/components/auth/magic-link-notice";
+import { PasskeySignIn } from "@/components/auth/passkey-sign-in";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { SocialSignIn } from "@/components/auth/social-sign-in";
 import { siteConfig } from "@/lib/site";
@@ -26,6 +27,7 @@ export default function SignInPage() {
       <Suspense fallback={null}>
         <SocialSignIn />
       </Suspense>
+      <PasskeySignIn />
       <SignInForm />
       <div
         role="separator"
