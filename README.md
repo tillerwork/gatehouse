@@ -6,7 +6,8 @@
 A Next.js starter with a complete, tested auth setup built on [Better Auth](https://better-auth.com).
 
 To deploy it with your own OAuth apps on Vercel and Neon, follow the
-[setup guide](./docs/setup.md).
+[setup guide](./docs/setup.md). For how the auth setup fits together, read
+the [architecture overview](./docs/architecture.md).
 
 ## Features
 
@@ -236,7 +237,9 @@ with a Postgres service container.
 
 ## Contributing
 
-See [CLAUDE.md](./CLAUDE.md) for the conventions (branches, commits, tests, PRs).
+See [CLAUDE.md](./CLAUDE.md) for the conventions (branches, commits, tests, PRs)
+and the [architecture overview](./docs/architecture.md) for how the code fits
+together.
 
 ## License
 
