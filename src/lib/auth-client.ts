@@ -1,3 +1,4 @@
+import { passkeyClient } from "@better-auth/passkey/client";
 import {
   adminClient,
   magicLinkClient,
@@ -31,6 +32,12 @@ import { ac, roles } from "@/lib/permissions";
  * emailed sign-in link (see `magic-link.ts`). The link itself is opened in
  * the browser, so the client never calls `magicLink.verify`.
  *
+ * `passkeyClient` adds `authClient.passkey.addPasskey` and
+ * `authClient.signIn.passkey`, which run the browser's WebAuthn ceremony
+ * and send the answer to the server (see `passkey.ts`), plus
+ * `authClient.passkey.deletePasskey`. The settings page lists passkeys on
+ * the server (`listPasskeys()` in `session.ts`).
+ *
  * `adminClient` adds `authClient.admin.*` and the `role` field on the
  * session user, with the same app roles as the server (`admin.ts`). The
  * admin page itself works through server actions; the client only reads
@@ -40,6 +47,7 @@ export const authClient = createAuthClient({
   plugins: [
     twoFactorClient(),
     magicLinkClient(),
+    passkeyClient(),
     organizationClient({ ac, roles }),
     adminClient({ ac: adminAc, roles: adminRoles }),
   ],
