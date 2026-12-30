@@ -40,6 +40,8 @@ describe("createTestDb", () => {
     expect(result.rows).toEqual([{ answer: 2 }]);
   });
 
+  // Boots two databases and applies every migration to each, which can take
+  // more than Vitest's 5-second default on a busy CI runner.
   it("gives every call its own isolated database", async () => {
     const first = await track(createTestDb());
     const second = await track(createTestDb());
@@ -49,7 +51,7 @@ describe("createTestDb", () => {
 
     expect(await tableExists(first, "only_in_first")).toBe(true);
     expect(await tableExists(second, "only_in_first")).toBe(false);
-  });
+  }, 20_000);
 
   it("applies migrations and supports typed queries on the schema", async () => {
     const db = await track(
