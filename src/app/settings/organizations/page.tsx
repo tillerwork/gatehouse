@@ -5,11 +5,13 @@ import { DeleteOrganizationForm } from "@/components/organizations/delete-organi
 import { InviteMemberForm } from "@/components/organizations/invite-member-form";
 import { LeaveOrganization } from "@/components/organizations/leave-organization";
 import { MemberList } from "@/components/organizations/member-list";
+import { OrganizationDetailsForm } from "@/components/organizations/organization-details-form";
 import { OrganizationList } from "@/components/organizations/organization-list";
 import { TeamManager } from "@/components/organizations/team-manager";
 import { canDeleteOrganization } from "@/lib/delete-organization";
 import { canInvite } from "@/lib/invitations";
 import { canLeaveOrganization } from "@/lib/leave-organization";
+import { canEditOrganization } from "@/lib/organization-details";
 import { ORGANIZATIONS_SETTINGS_PATH } from "@/lib/organizations";
 import { isOwner, memberActions } from "@/lib/permissions";
 import {
@@ -47,6 +49,9 @@ const linkClass =
  *
  * Owners and admins manage the active organization's teams; members see
  * the teams they are in (see `teams.ts`).
+ *
+ * Owners and admins can rename the active organization and change its slug
+ * (see `organization-details.ts`); Better Auth checks the role again.
  *
  * Owners also get a danger zone that deletes the active organization once
  * its slug is typed (see `delete-organization.ts`); Better Auth refuses
@@ -88,6 +93,8 @@ export default async function OrganizationsSettingsPage() {
       role: membership.role,
       ownerCount: members.filter((row) => isOwner(row.role)).length,
     });
+  const editable =
+    isActiveMember && canEditOrganization(membership.role) ? active : null;
   const deletable =
     isActiveMember && canDeleteOrganization(membership.role) ? active : null;
 
@@ -111,6 +118,15 @@ export default async function OrganizationsSettingsPage() {
           active,
         }))}
       />
+      {editable ? (
+        <OrganizationDetailsForm
+          // Start again from the saved values once the page re-renders.
+          key={`${editable.id}:${editable.name}:${editable.slug}`}
+          organizationId={editable.id}
+          name={editable.name}
+          slug={editable.slug}
+        />
+      ) : null}
       {active && memberRows.length > 0 ? (
         <MemberList organizationName={active.name} rows={memberRows} />
       ) : null}
