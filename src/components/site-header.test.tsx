@@ -8,7 +8,8 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DeviceAccount } from "@/lib/device-accounts";
 import { SiteHeader } from "./site-header";
 
 const push = vi.fn();
@@ -50,19 +51,41 @@ vi.mock("@/lib/auth-client", () => ({
   },
 }));
 
-// The menu lists this browser's accounts through server actions; tests
-// drive them instead of calling the server.
-vi.mock("@/app/actions/accounts", () => ({
-  listSignedInAccounts: async () => [],
+// The device-account server actions run on the server; tests drive their
+// results. `loadPage` is a full page load, which jsdom cannot do.
+const accountMocks = vi.hoisted(() => ({
   switchAccount: vi.fn(),
   signOutAccount: vi.fn(),
+  loadPage: vi.fn(),
+  accounts: null as unknown[] | null,
 }));
+vi.mock("@/app/device-accounts/actions", () => ({
+  switchAccount: (...args: unknown[]) => accountMocks.switchAccount(...args),
+  signOutAccount: (...args: unknown[]) => accountMocks.signOutAccount(...args),
+}));
+vi.mock("@/lib/page-navigation", () => ({
+  loadPage: (...args: unknown[]) => accountMocks.loadPage(...args),
+}));
+
+/** Answers `GET /api/device-accounts` with `accountMocks.accounts`. */
+const fetchStub = vi.fn(async (input: RequestInfo | URL) => {
+  const url = typeof input === "string" ? input : input.toString();
+  if (url !== "/api/device-accounts") throw new Error(`unexpected ${url}`);
+  if (!accountMocks.accounts) return new Response(null, { status: 401 });
+  return Response.json({ accounts: accountMocks.accounts });
+});
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", fetchStub);
+});
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
   mocks.session = { data: null, isPending: false };
   mocks.organizations = [];
+  accountMocks.accounts = null;
 });
 
 function signedIn(
@@ -281,5 +304,190 @@ describe("account menu", () => {
 
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe("other signed-in accounts", () => {
+  const current: DeviceAccount = {
+    sessionId: "session-ada",
+    name: "Ada Lovelace",
+    email: "ada@example.test",
+    image: null,
+    current: true,
+  };
+  const grace: DeviceAccount = {
+    sessionId: "session-grace",
+    name: "Grace Hopper",
+    email: "grace@example.test",
+    image: null,
+    current: false,
+  };
+  const alan: DeviceAccount = {
+    sessionId: "session-alan",
+    name: "",
+    email: "alan@example.test",
+    image: null,
+    current: false,
+  };
+
+  async function openMenu(accounts: DeviceAccount[] | null) {
+    accountMocks.accounts = accounts;
+    signedIn(ada);
+    const user = userEvent.setup();
+    render(<SiteHeader />);
+    const button = screen.getByRole("button", { name: /Ada Lovelace/ });
+    await user.click(button);
+    const menu = document.getElementById(
+      button.getAttribute("aria-controls") as string,
+    ) as HTMLElement;
+    return { user, menu };
+  }
+
+  it("reads the accounts when the menu opens, with plain sign-out for one account", async () => {
+    const { menu } = await openMenu([current]);
+
+    await waitFor(() => expect(fetchStub).toHaveBeenCalledTimes(1));
+    expect(within(menu).queryByText("Switch account")).toBeNull();
+    expect(
+      within(menu)
+        .getByRole("link", { name: "Add another account" })
+        .getAttribute("href"),
+    ).toBe("/sign-in?addAccount=1");
+    expect(within(menu).getByRole("button", { name: "Sign out" })).toBeTruthy();
+  });
+
+  it("still works when the accounts cannot be read", async () => {
+    const { menu } = await openMenu(null);
+
+    await waitFor(() => expect(fetchStub).toHaveBeenCalled());
+    expect(within(menu).getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(
+      within(menu).getByRole("link", { name: "Add another account" }),
+    ).toBeTruthy();
+  });
+
+  it("lists the other accounts and offers signing out of one or all", async () => {
+    const { menu } = await openMenu([current, grace, alan]);
+
+    expect(await within(menu).findByText("Switch account")).toBeTruthy();
+    const list = within(menu).getByRole("list", { name: "Other accounts" });
+    expect(
+      within(list).getByRole("button", {
+        name: "Switch to Grace Hopper (grace@example.test)",
+      }),
+    ).toBeTruthy();
+    expect(
+      within(list).getByRole("button", {
+        name: "Switch to alan@example.test (alan@example.test)",
+      }),
+    ).toBeTruthy();
+    // The current account is not offered as a switch target.
+    expect(within(list).queryByText("Ada Lovelace")).toBeNull();
+    expect(
+      within(menu).getByRole("button", { name: "Sign out of this account" }),
+    ).toBeTruthy();
+    expect(
+      within(menu).getByRole("button", { name: "Sign out of all accounts" }),
+    ).toBeTruthy();
+    expect(within(menu).queryByRole("button", { name: "Sign out" })).toBeNull();
+    // Three accounts is the limit, so no more can be added.
+    expect(
+      within(menu).queryByRole("link", { name: "Add another account" }),
+    ).toBeNull();
+    expect(within(menu).getByText(/up to 3 accounts/)).toBeTruthy();
+  });
+
+  it("switches by session id and reloads the dashboard", async () => {
+    accountMocks.switchAccount.mockResolvedValue({ ok: true });
+    const { user, menu } = await openMenu([current, grace]);
+
+    await user.click(
+      await within(menu).findByRole("button", { name: /Switch to Grace/ }),
+    );
+
+    await waitFor(() =>
+      expect(accountMocks.loadPage).toHaveBeenCalledWith("/dashboard"),
+    );
+    expect(accountMocks.switchAccount).toHaveBeenCalledWith("session-grace");
+  });
+
+  it("shows why a switch failed and reads the list again", async () => {
+    accountMocks.switchAccount.mockResolvedValue({
+      ok: false,
+      error: "That account is no longer signed in here.",
+    });
+    const { user, menu } = await openMenu([current, grace]);
+
+    await user.click(
+      await within(menu).findByRole("button", { name: /Switch to Grace/ }),
+    );
+
+    expect((await within(menu).findByRole("alert")).textContent).toBe(
+      "That account is no longer signed in here.",
+    );
+    expect(accountMocks.loadPage).not.toHaveBeenCalled();
+    expect(fetchStub).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows an error when the switch request throws", async () => {
+    accountMocks.switchAccount.mockRejectedValue(new Error("offline"));
+    const { user, menu } = await openMenu([current, grace]);
+
+    await user.click(
+      await within(menu).findByRole("button", { name: /Switch to Grace/ }),
+    );
+
+    expect((await within(menu).findByRole("alert")).textContent).toBe(
+      "Something went wrong. Try again.",
+    );
+    expect(accountMocks.loadPage).not.toHaveBeenCalled();
+  });
+
+  it("signs out of one other account", async () => {
+    accountMocks.signOutAccount.mockResolvedValue({ ok: true });
+    const { user, menu } = await openMenu([current, grace]);
+
+    await user.click(
+      await within(menu).findByRole("button", {
+        name: "Sign out of grace@example.test",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(accountMocks.signOutAccount).toHaveBeenCalledWith("session-grace"),
+    );
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it("signs out of this account only", async () => {
+    accountMocks.signOutAccount.mockResolvedValue({ ok: true });
+    const { user, menu } = await openMenu([current, grace]);
+
+    await user.click(
+      await within(menu).findByRole("button", {
+        name: "Sign out of this account",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(accountMocks.loadPage).toHaveBeenCalledWith("/dashboard"),
+    );
+    expect(accountMocks.signOutAccount).toHaveBeenCalledWith("session-ada");
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it("signs out of all accounts through the auth client", async () => {
+    signOut.mockResolvedValue({ data: { success: true }, error: null });
+    const { user, menu } = await openMenu([current, grace]);
+
+    await user.click(
+      await within(menu).findByRole("button", {
+        name: "Sign out of all accounts",
+      }),
+    );
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/"));
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(accountMocks.signOutAccount).not.toHaveBeenCalled();
   });
 });
