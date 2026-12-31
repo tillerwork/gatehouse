@@ -3,6 +3,7 @@ import { passkeyClient } from "@better-auth/passkey/client";
 import {
   adminClient,
   emailOTPClient,
+  jwtClient,
   lastLoginMethodClient,
   magicLinkClient,
   multiSessionClient,
@@ -11,6 +12,7 @@ import {
   usernameClient,
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
+import { JWKS_PATH } from "@/lib/access-tokens";
 import { adminAc, adminRoles } from "@/lib/admin";
 import { LAST_LOGIN_METHOD_COOKIE_NAME } from "@/lib/last-login-method";
 import { ac, roles } from "@/lib/permissions";
@@ -70,6 +72,11 @@ import { ac, roles } from "@/lib/permissions";
  * and deletes keys with it (`create` answers with the full key, once); the
  * page lists them on the server (`listApiKeys()` in `api-key-session.ts`).
  *
+ * `jwtClient` adds `authClient.token()`, which asks `/token` for a
+ * short-lived access token (a JWT) for the signed-in user, to send as
+ * `Authorization: Bearer` to API routes or other services (see
+ * `access-tokens.ts`). Its JWKS path matches the server's (`JWKS_PATH`).
+ *
  * `multiSessionClient` adds `authClient.multiSession.*`. The app does not
  * use it: those calls carry session tokens, so the user menu lists,
  * switches and signs out of accounts through server actions instead (see
@@ -88,5 +95,6 @@ export const authClient = createAuthClient({
     lastLoginMethodClient({ cookieName: LAST_LOGIN_METHOD_COOKIE_NAME }),
     multiSessionClient(),
     apiKeyClient(),
+    jwtClient({ jwks: { jwksPath: JWKS_PATH } }),
   ],
 });
