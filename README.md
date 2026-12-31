@@ -59,9 +59,10 @@ the [architecture overview](./docs/architecture.md).
 - Active sessions page with revoke, and account deletion with confirmation
 - Organizations: create, switch, invite by email, accept and decline, and
   leave (the only owner has to hand ownership over first); owners and admins
-  can rename an organization and change its slug (with a warning that old
-  links stop working); owners can delete an organization after typing its
-  slug
+  see pending invitations (with who sent them and when they expire) and can
+  cancel them, and can rename an organization and change its slug (with a
+  warning that old links stop working); owners can delete an organization
+  after typing its slug
 - Teams inside an organization: owners and admins create, rename and delete
   teams and choose who is in them; members see the teams they are in
 - Organization roles (owner, admin, member) with an access-control helper
