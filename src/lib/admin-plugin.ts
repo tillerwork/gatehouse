@@ -1,5 +1,5 @@
 import type { BetterAuthPlugin } from "better-auth";
-import { createAuthMiddleware } from "better-auth/api";
+import { createAuthMiddleware, isAPIError } from "better-auth/api";
 import type { admin } from "better-auth/plugins";
 import { ADMIN_ROLE, adminAc, adminRoles, DEFAULT_APP_ROLE } from "@/lib/admin";
 
@@ -34,48 +34,60 @@ export function adminPluginOptions() {
   } satisfies AdminOptions;
 }
 
-/** Better Auth's endpoint that lists a user's sessions for an admin. */
-export const ADMIN_LIST_USER_SESSIONS_PATH = "/admin/list-user-sessions";
+/** Better Auth's endpoint that lists one user's sessions for an admin. */
+export const LIST_USER_SESSIONS_PATH = "/admin/list-user-sessions";
 
-/** A session without its token. */
-function withoutToken(session: unknown): unknown {
-  if (!session || typeof session !== "object") return session;
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { token: _token, ...rest } = session as Record<string, unknown>;
-  return rest;
+/** The answer of `/admin/list-user-sessions`, as far as the guard needs. */
+type SessionList = { sessions: Array<Record<string, unknown>> };
+
+function isSessionList(value: unknown): value is SessionList {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Array.isArray((value as { sessions?: unknown }).sessions)
+  );
+}
+
+/** The session list the endpoint answered with, or `null` on an error. */
+async function returnedSessionList(returned: unknown) {
+  if (!returned || isAPIError(returned)) return null;
+  if (returned instanceof Response) {
+    if (returned.status !== 200) return null;
+    const json: unknown = await returned.clone().json();
+    return isSessionList(json) ? json : null;
+  }
+  return isSessionList(returned) ? returned : null;
 }
 
 /**
- * Takes the session tokens out of Better Auth's answer to
- * `/admin/list-user-sessions`. Better Auth returns each session row as it
- * is stored, token included; an admin only needs to see where a user is
- * signed in, and a token is a credential that should never leave the
- * server. Runs for HTTP requests and `auth.api.listUserSessions` alike.
- * Failed requests (403 and the like) pass through untouched.
+ * Keeps session tokens out of `/admin/list-user-sessions`. Better Auth's
+ * admin endpoint answers with whole session rows, tokens included, and a
+ * token is what a session cookie carries: an admin who could read it would
+ * hold the user's session, which is impersonation by another route (and
+ * impersonation is off, see `adminPluginOptions`). This `after` hook
+ * answers with the same sessions minus `token`, both over HTTP and for
+ * `auth.api.listUserSessions` on the server. Refusals (401, 403) pass
+ * through unchanged. It sits after `admin` in `createAuth`.
  */
-export const stripAdminSessionTokens = createAuthMiddleware(async (ctx) => {
-  const returned = ctx.context.returned as { sessions?: unknown } | undefined;
-  if (!returned || typeof returned !== "object") return;
-  if (!Array.isArray(returned.sessions)) return;
-  return ctx.json({
-    ...returned,
-    sessions: returned.sessions.map(withoutToken),
-  });
-});
-
-/**
- * A small app plugin next to `admin` in `createAuth`: its `after` hook runs
- * `stripAdminSessionTokens` on `/admin/list-user-sessions`, so the admin
- * page (and anyone calling the endpoint) sees sessions without tokens.
- */
-export function adminSessionsGuardPlugin() {
+export function adminSessionTokenGuardPlugin() {
   return {
-    id: "gatehouse-admin-sessions-guard",
+    id: "gatehouse-admin-session-token-guard",
     hooks: {
       after: [
         {
-          matcher: (ctx) => ctx.path === ADMIN_LIST_USER_SESSIONS_PATH,
-          handler: stripAdminSessionTokens,
+          matcher: (ctx) => ctx.path === LIST_USER_SESSIONS_PATH,
+          handler: createAuthMiddleware(async (ctx) => {
+            const list = await returnedSessionList(ctx.context.returned);
+            if (!list) return;
+            return ctx.json({
+              ...list,
+              sessions: list.sessions.map((session) =>
+                Object.fromEntries(
+                  Object.entries(session).filter(([key]) => key !== "token"),
+                ),
+              ),
+            });
+          }),
         },
       ],
     },

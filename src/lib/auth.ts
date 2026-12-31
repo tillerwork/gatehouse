@@ -18,7 +18,7 @@ import {
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import {
   adminPluginOptions,
-  adminSessionsGuardPlugin,
+  adminSessionTokenGuardPlugin,
 } from "@/lib/admin-plugin";
 import { apiKeyGuardPlugin, apiKeyPluginOptions } from "@/lib/api-key-plugin";
 import {
@@ -324,8 +324,12 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  * - `admin`: app-level administrators (users whose `role` is `admin`) can
  *   list, search, ban and unban users from `/admin`. Banning ends the
  *   user's sessions and blocks sign-in until the ban is lifted or expires.
- *   Impersonation is off. Roles are in `admin.ts`, options in
- *   `admin-plugin.ts`.
+ *   Admins also see a user's sessions on `/admin/users/<id>` and can sign
+ *   them out everywhere without a ban. Impersonation is off. Roles are in
+ *   `admin.ts`, options in `admin-plugin.ts`.
+ * - `adminSessionTokenGuardPlugin`: drops session tokens from the admin
+ *   plugin's `/admin/list-user-sessions`, so an admin never holds a user's
+ *   session. In `admin-plugin.ts`.
  * - `apiKey` (`@better-auth/api-key`): users create API keys on
  *   `/settings/api-keys` and send one in the `x-api-key` header to call the
  *   app's API routes (`GET /api/me`) without a browser session. Keys are
@@ -417,7 +421,8 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
       usernameGuardPlugin(),
       username(usernamePluginOptions()),
       admin(adminPluginOptions()),
-      adminSessionsGuardPlugin(),
+      // After `admin`: drops session tokens from its session list.
+      adminSessionTokenGuardPlugin(),
       apiKeyGuardPlugin(),
       apiKey(apiKeyPluginOptions()),
       jwt(jwtPluginOptions({ baseURL: env.BETTER_AUTH_URL })),

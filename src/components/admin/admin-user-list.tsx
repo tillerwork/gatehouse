@@ -41,11 +41,10 @@ export type AdminUserRow = {
 };
 
 /**
- * The admin list of users with their status. Each user links to their own
- * page, which lists their sessions and can sign them out everywhere. Each
- * user other than the admin themselves has a Ban button, which opens a
- * short form for the reason and how long the ban lasts; banned users have
- * an Unban button.
+ * The admin list of users with their status. Each name links to the
+ * user's page (`/admin/users/<id>`) with their sessions. Each user other than the
+ * admin themselves has a Ban button, which opens a short form for the
+ * reason and how long the ban lasts; banned users have an Unban button.
  * Both call server actions that check the admin role again, as does Better
  * Auth; the page re-renders with the new state when they succeed.
  */
@@ -116,7 +115,12 @@ export function AdminUserList({ rows }: { rows: readonly AdminUserRow[] }) {
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex flex-col gap-0.5">
                   <span className="font-medium">
-                    {label}
+                    <Link
+                      href={adminUserPath(row.id)}
+                      className="rounded-sm underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:outline-none"
+                    >
+                      {label}
+                    </Link>
                     {isAppAdmin(row.role) ? (
                       <span className={badgeClass}>Admin</span>
                     ) : null}
@@ -140,13 +144,6 @@ export function AdminUserList({ rows }: { rows: readonly AdminUserRow[] }) {
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href={adminUserPath(row.id)}
-                    className={buttonClass}
-                    aria-label={`Sessions of ${label}`}
-                  >
-                    Sessions
-                  </Link>
                   {row.ban.status === "banned" ? (
                     <button
                       type="button"

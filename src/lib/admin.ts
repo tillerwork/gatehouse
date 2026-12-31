@@ -1,7 +1,6 @@
 import { createAccessControl } from "better-auth/plugins/access";
 import { defaultStatements } from "better-auth/plugins/admin/access";
 import { parseRoles } from "@/lib/permissions";
-import { describeUserAgent } from "@/lib/user-agent";
 
 /**
  * The app-level admin area, in one place. Pure and free of server-only
@@ -14,11 +13,12 @@ import { describeUserAgent } from "@/lib/user-agent";
  *
  * - `user`: every new account. No admin permissions at all.
  * - `admin`: may list and search users, look one up, and ban or unban them
- *   (`user: ["list", "get", "ban"]`), and list a user's sessions and sign
- *   them out everywhere (`session: ["list", "revoke"]`, for an account that
- *   may be compromised but should not be banned). Nothing else: an admin
- *   cannot create, delete or edit users, change roles, set passwords,
- *   delete session rows (`session: ["delete"]`) or impersonate anyone.
+ *   (`user: ["list", "get", "ban"]`), and list a user's sessions and end
+ *   them (`session: ["list", "revoke"]`). Nothing else: an admin cannot
+ *   create, delete or edit users, change roles, set passwords or
+ *   impersonate anyone. Session tokens never reach an admin (see
+ *   `adminSessionTokenGuardPlugin`), so in practice they end all of a
+ *   user's sessions at once.
  *   Impersonation is left off on purpose: the role has neither
  *   `impersonate` nor `impersonate-admins`, so Better Auth refuses
  *   `/admin/impersonate-user` for every role.
@@ -66,7 +66,10 @@ export const DEFAULT_APP_ROLE = "user" satisfies AppRole;
 /** The admin area. */
 export const ADMIN_PATH = "/admin";
 
-/** One user's page in the admin area: `/admin/users/<id>`. */
+/**
+ * The admin page for one user (their sessions), such as
+ * `/admin/users/abc123`. The id is URL-encoded.
+ */
 export function adminUserPath(userId: string): string {
   return `${ADMIN_PATH}/users/${encodeURIComponent(userId)}`;
 }
@@ -245,71 +248,4 @@ export function banLabel(ban: BanState): string {
   return ban.expiresAt
     ? `Banned until ${formatAdminDate(ban.expiresAt, { withTime: true })}`
     : "Banned until unbanned";
-}
-
-/**
- * One of a user's sessions as an admin sees it. Never holds the session
- * token: Better Auth's answer is stripped of it before it gets here (see
- * `adminSessionsGuardPlugin` in `admin-plugin.ts`).
- */
-export type AdminUserSession = {
-  id: string;
-  /** The browser's user agent when the session was made, if known. */
-  userAgent: string | null;
-  /** When the user signed in. */
-  createdAt: Date;
-  /** When the session was last used and extended (Better Auth's `updatedAt`). */
-  updatedAt: Date;
-  expiresAt: Date;
-};
-
-/** One row of the sessions list on a user's admin page; plain data. */
-export type AdminSessionRow = {
-  id: string;
-  /** Such as "Firefox on Windows" (see `describeUserAgent`). */
-  device: string;
-  /** ISO date-times for `<time dateTime>`. */
-  createdAt: string;
-  lastActiveAt: string;
-  expiresAt: string;
-  /** The same times for people, in UTC (see `formatAdminDate`). */
-  createdLabel: string;
-  lastActiveLabel: string;
-  expiresLabel: string;
-};
-
-/**
- * The rows for a user's sessions on their admin page: only sessions that
- * have not expired (an expired one no longer signs anyone in), the most
- * recently active first.
- */
-export function toAdminSessionRows(
-  sessions: readonly AdminUserSession[],
-  now: Date = new Date(),
-): AdminSessionRow[] {
-  return sessions
-    .filter((session) => session.expiresAt.getTime() > now.getTime())
-    .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
-    .map((session) => ({
-      id: session.id,
-      device: describeUserAgent(session.userAgent).label,
-      createdAt: session.createdAt.toISOString(),
-      lastActiveAt: session.updatedAt.toISOString(),
-      expiresAt: session.expiresAt.toISOString(),
-      createdLabel: formatAdminDate(session.createdAt, { withTime: true }),
-      lastActiveLabel: formatAdminDate(session.updatedAt, { withTime: true }),
-      expiresLabel: formatAdminDate(session.expiresAt, { withTime: true }),
-    }));
-}
-
-/** Why an admin cannot sign themselves out everywhere from the admin area. */
-export const SIGN_OUT_SELF_MESSAGE =
-  "To sign yourself out of other devices, use your Sessions settings.";
-
-/** The line above a user's sessions list. */
-export function adminSessionsSummary(count: number): string {
-  if (count === 0) return "Not signed in anywhere.";
-  return count === 1
-    ? "Signed in on 1 device or browser."
-    : `Signed in on ${count} devices or browsers.`;
 }

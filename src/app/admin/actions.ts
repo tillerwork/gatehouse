@@ -1,17 +1,13 @@
 "use server";
 
 import { refresh } from "next/cache";
-import {
-  banDurationSeconds,
-  SIGN_OUT_SELF_MESSAGE,
-  validateBanReason,
-} from "@/lib/admin";
+import { banDurationSeconds, validateBanReason } from "@/lib/admin";
+import { revokeUserSessionsAsAdmin } from "@/lib/admin-session";
 import {
   type AdminUserChangeOutcome,
   banUserAsAdmin,
   hasAdminPermission,
   requireActionSession,
-  revokeUserSessionsAsAdmin,
   unbanUserAsAdmin,
 } from "@/lib/session";
 
@@ -80,12 +76,12 @@ export async function unbanUser(userId: unknown): Promise<AdminActionResult> {
 }
 
 /**
- * Signs a user out everywhere by ending all of their sessions, without
- * banning them. Same pattern as `banUser`: a session first (signed out
- * throws `UnauthorizedError`), then the app role must have
- * `session: ["revoke"]`. Admins cannot do it to their own account (that is
- * what `/settings/sessions` is for). Better Auth checks the permission
- * again.
+ * Signs a user out everywhere: every one of their sessions is ended, but
+ * unlike a ban they may sign in again. Same pattern as `banUser`: a
+ * session first (signed out throws `UnauthorizedError`), then the app role
+ * must have `session: ["revoke"]`, then the id is checked. Better Auth
+ * checks the permission again. Admins end their own sessions from
+ * `/settings/sessions` instead.
  */
 export async function revokeUserSessions(
   userId: unknown,
@@ -96,6 +92,11 @@ export async function revokeUserSessions(
   }
   if (!isUserId(userId)) return refused("not-found");
   const outcome = await revokeUserSessionsAsAdmin(userId);
-  if (outcome === "self") return { ok: false, error: SIGN_OUT_SELF_MESSAGE };
+  if (outcome === "self") {
+    return {
+      ok: false,
+      error: "Sign out your own devices from your session settings.",
+    };
+  }
   return done(outcome);
 }
