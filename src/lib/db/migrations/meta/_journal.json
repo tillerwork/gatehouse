@@ -50,6 +50,13 @@
       "when": 1798671999904,
       "tag": "0006_username",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798677335838,
+      "tag": "0007_teams",
+      "breakpoints": true
     }
   ]
 }
