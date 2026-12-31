@@ -227,23 +227,22 @@ describe("cookies in production over HTTPS", () => {
     const authCookies = cookies.filter(
       (cookie) => cookie.name !== LAST_LOGIN_METHOD_COOKIE_NAME,
     );
-    // The multi-session plugin keeps one more cookie per signed-in account,
-    // named after the session cookie and the session token.
-    const multiSessionPrefix = `${SECURE_SESSION_COOKIE}_multi-`;
+    // The account-switcher cookie of this session is only sent to expire it,
+    // so nothing outlives the browser session (see `multi-session-plugin.ts`).
+    const multiSession = authCookies.filter((cookie) =>
+      cookie.name.startsWith(`${SECURE_SESSION_COOKIE}_multi-`),
+    );
+    expect(multiSession).toHaveLength(1);
+    expect(multiSession[0].attributes.get("max-age")).toBe("0");
 
     expect(
       authCookies
+        .filter((cookie) => !multiSession.includes(cookie))
         .map((cookie) => cookie.name)
-        .filter((name) => !name.startsWith(multiSessionPrefix))
         .sort(),
     ).toEqual(
       [`__Secure-${COOKIE_PREFIX}.dont_remember`, SECURE_SESSION_COOKIE].sort(),
     );
-    expect(
-      authCookies.filter((cookie) =>
-        cookie.name.startsWith(multiSessionPrefix),
-      ),
-    ).toHaveLength(1);
     for (const cookie of authCookies) expectHardened(cookie, { secure: true });
     // The "Last used" hint is the one cookie the sign-in page reads, so it is
     // not HttpOnly; it holds only the method name and is otherwise hardened

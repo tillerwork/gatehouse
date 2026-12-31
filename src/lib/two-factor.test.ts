@@ -40,6 +40,16 @@ describe("twoFactorPageURL", () => {
     expect(twoFactorPageURL("https://evil.example")).toBe(TWO_FACTOR_PATH);
     expect(twoFactorPageURL("//evil.example")).toBe(TWO_FACTOR_PATH);
   });
+
+  it("keeps addAccount=1 for a user adding another account", () => {
+    expect(twoFactorPageURL("/settings", { addAccount: true })).toBe(
+      "/two-factor?callbackURL=%2Fsettings&addAccount=1",
+    );
+    expect(twoFactorPageURL(null, { addAccount: true })).toBe(
+      "/two-factor?addAccount=1",
+    );
+    expect(twoFactorPageURL(null, { addAccount: false })).toBe(TWO_FACTOR_PATH);
+  });
 });
 
 describe("isTwoFactorRedirect", () => {

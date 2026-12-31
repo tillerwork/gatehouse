@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   SIGN_IN_PATH,
   decideRoute,
-  isAddingAccount,
   isProtectedPath,
   isSignedOutOnlyPath,
   signInRedirect,
@@ -117,6 +116,27 @@ describe("decideRoute: signed in", () => {
       expect(signedIn(path)).toEqual({ action: "next" });
     }
   });
+
+  it("lets a signed-in user open sign-in and the code step to add an account", () => {
+    expect(signedIn("/sign-in", "?addAccount=1")).toEqual({ action: "next" });
+    expect(signedIn("/sign-in/", "?addAccount=1")).toEqual({ action: "next" });
+    expect(
+      signedIn("/two-factor", "?callbackURL=%2Fsettings&addAccount=1"),
+    ).toEqual({ action: "next" });
+  });
+
+  it("still sends sign-up and other addAccount values on", () => {
+    expect(signedIn("/sign-up", "?addAccount=1")).toEqual({
+      action: "redirect",
+      location: "/dashboard",
+    });
+    for (const value of ["0", "true", ""]) {
+      expect(signedIn("/sign-in", `?addAccount=${value}`)).toEqual({
+        action: "redirect",
+        location: "/dashboard",
+      });
+    }
+  });
 });
 
 describe("decideRoute: open-redirect guard", () => {
@@ -158,50 +178,5 @@ describe("decideRoute: open-redirect guard", () => {
       const target = new URL(decision.location, "https://gatehouse.test");
       expect(target.origin).toBe("https://gatehouse.test");
     }
-  });
-});
-
-describe("decideRoute: adding another account", () => {
-  it.each(["/sign-in", "/two-factor", "/sign-in/"])(
-    "lets a signed-in user open %s with addAccount=1",
-    (pathname) => {
-      expect(
-        decideRoute({
-          pathname,
-          search: "?addAccount=1&callbackURL=%2Fsettings",
-          hasSessionCookie: true,
-        }),
-      ).toEqual({ action: "next" });
-    },
-  );
-
-  it("still sends a signed-in user away from sign-up", () => {
-    expect(
-      decideRoute({
-        pathname: "/sign-up",
-        search: "?addAccount=1",
-        hasSessionCookie: true,
-      }),
-    ).toEqual({ action: "redirect", location: "/dashboard" });
-  });
-
-  it.each(["?addAccount=0", "?addAccount=yes", ""])(
-    "sends a signed-in user from /sign-in%s to the dashboard",
-    (search) => {
-      expect(
-        decideRoute({ pathname: "/sign-in", search, hasSessionCookie: true }),
-      ).toEqual({ action: "redirect", location: "/dashboard" });
-    },
-  );
-
-  it("changes nothing for signed-out visitors", () => {
-    expect(
-      decideRoute({
-        pathname: "/sign-in",
-        search: "?addAccount=1",
-        hasSessionCookie: false,
-      }),
-    ).toEqual({ action: "next" });
-    expect(isAddingAccount("/dashboard", "?addAccount=1")).toBe(false);
   });
 });
