@@ -6,6 +6,8 @@ import {
   magicLinkEmail,
   magicLinkUnavailableEmail,
   passwordResetEmail,
+  signInCodeEmail,
+  signInCodeUnavailableEmail,
   verificationEmail,
 } from "./templates";
 
@@ -305,6 +307,91 @@ describe("magicLinkUnavailableEmail", () => {
 
     expect(message.text).not.toContain("token");
     expect(message.html).not.toContain("token");
+  });
+
+  it("escapes the name in the HTML part", () => {
+    const message = buildUnavailable({ name: "<img src=x>" });
+
+    expect(message.html).not.toContain("<img");
+    expect(message.html).toContain("&lt;img src=x&gt;");
+  });
+});
+
+describe("signInCodeEmail", () => {
+  function buildCode(
+    overrides: Partial<Parameters<typeof signInCodeEmail>[0]>,
+  ) {
+    return signInCodeEmail({
+      to: "ada@example.com",
+      name: "Ada",
+      code: "042917",
+      appName: "Gatehouse",
+      expiresInSeconds: 300,
+      ...overrides,
+    });
+  }
+
+  it("addresses the user and carries the code on a line of its own in both parts", () => {
+    const message = buildCode({});
+
+    expect(message.to).toBe("ada@example.com");
+    expect(message.subject).toBe("Your Gatehouse sign-in code");
+    expect(message.text).toContain("Hi Ada,");
+    expect(message.text).toMatch(/^042917$/m);
+    expect(message.html).toContain(">042917</p>");
+  });
+
+  it("keeps the code out of the subject", () => {
+    expect(buildCode({}).subject).not.toContain("042917");
+  });
+
+  it("says the code works once, for how long, and not to share it", () => {
+    const message = buildCode({});
+
+    expect(message.text).toContain("The code works once, for 5 minutes.");
+    expect(message.text).toContain("do not share it");
+    expect(message.html).toContain("The code works once, for 5 minutes.");
+  });
+
+  it("greets without a name when there is none", () => {
+    expect(buildCode({ name: " " }).text.startsWith("Hi,\n")).toBe(true);
+  });
+
+  it("escapes the name in the HTML part", () => {
+    const message = buildCode({ name: "<script>x</script>" });
+
+    expect(message.html).not.toContain("<script>");
+    expect(message.html).toContain("&lt;script&gt;");
+  });
+});
+
+describe("signInCodeUnavailableEmail", () => {
+  function buildUnavailable(
+    overrides: Partial<Parameters<typeof signInCodeUnavailableEmail>[0]>,
+  ) {
+    return signInCodeUnavailableEmail({
+      to: "ada@example.com",
+      name: "Ada",
+      appName: "Gatehouse",
+      signInUrl: "http://localhost:3000/sign-in",
+      ...overrides,
+    });
+  }
+
+  it("says codes are off because of two-factor and points to the sign-in page", () => {
+    const message = buildUnavailable({});
+
+    expect(message.subject).toBe("Sign in to Gatehouse with your password");
+    expect(message.text).toContain("sign-in codes are turned off");
+    expect(message.text).toContain("two-factor authentication");
+    expect(message.html).toContain('href="http://localhost:3000/sign-in"');
+  });
+
+  it("carries no code", () => {
+    const message = buildUnavailable({});
+
+    expect(message.text).not.toMatch(/\d{6}/);
+    expect(message.html).not.toMatch(/\d{6}/);
   });
 
   it("escapes the name in the HTML part", () => {

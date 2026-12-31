@@ -53,6 +53,7 @@ describe("securityEventLabel", () => {
     ["sign_in", "password", "Signed in with email and password"],
     ["sign_in", "username", "Signed in with username and password"],
     ["sign_in", "magic-link", "Signed in with an email link"],
+    ["sign_in", "email-otp", "Signed in with an emailed code"],
     ["sign_in", "passkey", "Signed in with a passkey"],
     ["sign_in", "two-factor", "Signed in with password and authenticator code"],
     ["sign_in", "backup-code", "Signed in with password and backup code"],

@@ -60,6 +60,16 @@ describe("sign-in page", () => {
     expect(within(form).getByLabelText("Email").id).toBe("magic-link-email");
   });
 
+  it("offers a sign-in code by email", () => {
+    render(<SignInPage />);
+
+    const form = screen.getByRole("form", { name: "Sign in with a code" });
+    expect(
+      within(form).getByRole("button", { name: "Email me a code" }),
+    ).toBeTruthy();
+    expect(within(form).getByLabelText("Email").id).toBe("email-otp-email");
+  });
+
   it("offers a passkey sign-in when the browser supports passkeys", () => {
     vi.stubGlobal("PublicKeyCredential", function PublicKeyCredential() {});
     try {
