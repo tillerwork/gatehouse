@@ -43,6 +43,11 @@ the [architecture overview](./docs/architecture.md).
   sign in with one from the sign-in page; the device must check your
   fingerprint, face or PIN, and passkeys only work on the host name of
   `BETTER_AUTH_URL`
+- API keys for scripts: create, list and delete them in settings (name,
+  first characters, created and last used dates, expiry); the full key is
+  shown once and stored hashed. Send one in the `x-api-key` header to call
+  the app's API, for example `GET /api/me`; keys are limited to 60 requests a
+  minute and never sign in to the auth API
 - Protected routes (`proxy.ts`) backed by server-side session checks
 - Dashboard with profile and linked accounts; link and unlink GitHub and
   Google from settings
