@@ -50,6 +50,14 @@ vi.mock("@/lib/auth-client", () => ({
   },
 }));
 
+// The menu lists this browser's accounts through server actions; tests
+// drive them instead of calling the server.
+vi.mock("@/app/actions/accounts", () => ({
+  listSignedInAccounts: async () => [],
+  switchAccount: vi.fn(),
+  signOutAccount: vi.fn(),
+}));
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();

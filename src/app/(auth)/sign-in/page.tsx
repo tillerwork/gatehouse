@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { AddAccountNotice } from "@/components/auth/add-account-notice";
 import { MagicLinkForm } from "@/components/auth/magic-link-form";
 import { MagicLinkNotice } from "@/components/auth/magic-link-notice";
 import { PasskeySignIn } from "@/components/auth/passkey-sign-in";
@@ -21,6 +22,9 @@ export default function SignInPage() {
           Welcome back. Sign in to your account.
         </p>
       </div>
+      <Suspense fallback={null}>
+        <AddAccountNotice />
+      </Suspense>
       <Suspense fallback={null}>
         <MagicLinkNotice />
       </Suspense>

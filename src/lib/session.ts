@@ -9,6 +9,7 @@ import {
   listUsersQuery,
 } from "@/lib/admin";
 import { auth } from "@/lib/auth";
+import { type DeviceAccount, toDeviceAccounts } from "@/lib/multi-session";
 import type { OrganizationSummary } from "@/lib/organizations";
 import { passkeyLabel } from "@/lib/passkey-plugin";
 import {
@@ -843,6 +844,99 @@ export async function revokeOtherSessions(): Promise<void> {
   const session = await getSession();
   if (!session) throw new UnauthorizedError();
   await auth.api.revokeOtherSessions({ headers: await headers() });
+}
+
+/**
+ * The accounts signed in in this browser (Better Auth's `multiSession`
+ * device sessions), the current one first, without their tokens. Throws
+ * `UnauthorizedError` when nobody is signed in.
+ *
+ * Better Auth reads them only from this browser's signed multi-session
+ * cookies, so another browser's sessions never appear; expired sessions
+ * and banned accounts are left out (see `toDeviceAccounts`).
+ */
+export async function listDeviceAccounts(): Promise<DeviceAccount[]> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+  const items = await auth.api.listDeviceSessions({ headers: await headers() });
+  return toDeviceAccounts(items, session.session.token);
+}
+
+/**
+ * The token of this browser's device session with `sessionId`, or `null`
+ * when the browser holds no such session. The id comes from the client, so
+ * it is only ever looked up among this browser's own device sessions.
+ */
+async function deviceSessionToken(
+  sessionId: string,
+  requestHeaders: Headers,
+): Promise<string | null> {
+  const items = await auth.api.listDeviceSessions({ headers: requestHeaders });
+  const live = toDeviceAccounts(items, "");
+  if (!live.some((account) => account.sessionId === sessionId)) return null;
+  return (
+    items.find((item) => item.session.id === sessionId)?.session.token ?? null
+  );
+}
+
+/**
+ * What switching or signing out of a device account did: `done`, or
+ * `not-found` when this browser holds no live session with that id.
+ */
+export type DeviceAccountOutcome = "done" | "not-found";
+
+/**
+ * Makes another account signed in in this browser the active one. Throws
+ * `UnauthorizedError` when nobody is signed in. Better Auth sets the new
+ * session cookie (through `nextCookies` in a server action) and accepts
+ * only a session this browser holds a signed multi-session cookie for.
+ */
+export async function switchDeviceAccount(
+  sessionId: string,
+): Promise<DeviceAccountOutcome> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+  const requestHeaders = await headers();
+
+  const token = await deviceSessionToken(sessionId, requestHeaders);
+  if (!token) return "not-found";
+  try {
+    await auth.api.setActiveSession({
+      headers: requestHeaders,
+      body: { sessionToken: token },
+    });
+  } catch (error) {
+    if (authErrorStatus(error) === 401) return "not-found";
+    throw error;
+  }
+  return "done";
+}
+
+/**
+ * Signs out of one account signed in in this browser and ends that
+ * session. For the current account, Better Auth switches to another one the
+ * browser holds, or signs out completely when there is none. Throws
+ * `UnauthorizedError` when nobody is signed in.
+ */
+export async function signOutDeviceAccount(
+  sessionId: string,
+): Promise<DeviceAccountOutcome> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+  const requestHeaders = await headers();
+
+  const token = await deviceSessionToken(sessionId, requestHeaders);
+  if (!token) return "not-found";
+  try {
+    await auth.api.revokeDeviceSession({
+      headers: requestHeaders,
+      body: { sessionToken: token },
+    });
+  } catch (error) {
+    if (authErrorStatus(error) === 401) return "not-found";
+    throw error;
+  }
+  return "done";
 }
 
 /**

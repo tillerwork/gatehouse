@@ -33,6 +33,9 @@ the [architecture overview](./docs/architecture.md).
 - "Last used" label on the sign-in page for the method you signed in with
   last (email or username and password, GitHub, Google, sign-in link or
   passkey), remembered in a cookie only, so you don't make a second account
+- Several accounts in one browser (up to 3): add another from the user menu,
+  switch between them, and sign out of one or all; only accounts signed in
+  in this browser can be switched to
 - Passkeys (WebAuthn): add, name and delete them in security settings, and
   sign in with one from the sign-in page; the device must check your
   fingerprint, face or PIN, and passkeys only work on the host name of

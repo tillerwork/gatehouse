@@ -367,3 +367,36 @@ describe("SignInForm last used label", () => {
     },
   );
 });
+
+describe("SignInForm while adding another account", () => {
+  it("keeps add-account mode for the two-factor step", async () => {
+    window.history.replaceState({}, "", "/sign-in?addAccount=1");
+    signInEmail.mockResolvedValue({
+      data: { twoFactorRedirect: true, twoFactorMethods: ["totp"] },
+      error: null,
+    });
+    const { user, email, password, submit } = setup();
+
+    await user.type(email, "person@example.com");
+    await user.type(password, "secret password");
+    await user.click(submit);
+
+    await waitFor(() =>
+      expect(push).toHaveBeenCalledWith(
+        "/two-factor?callbackURL=%2Fdashboard&addAccount=1",
+      ),
+    );
+  });
+
+  it("goes to the dashboard after a sign-in without two-factor", async () => {
+    window.history.replaceState({}, "", "/sign-in?addAccount=1");
+    signInEmail.mockResolvedValue({ data: { user: {} }, error: null });
+    const { user, email, password, submit } = setup();
+
+    await user.type(email, "person@example.com");
+    await user.type(password, "secret password");
+    await user.click(submit);
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/dashboard"));
+  });
+});

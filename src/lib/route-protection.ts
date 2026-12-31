@@ -1,4 +1,5 @@
 import { DEFAULT_AUTH_REDIRECT, safeCallbackURL } from "@/lib/auth-validation";
+import { isAddAccountSearch } from "@/lib/multi-session";
 
 /**
  * Which routes need a signed-in user and which are only for signed-out
@@ -36,6 +37,13 @@ export const SIGNED_OUT_ONLY_PATHS = [
   "/two-factor",
 ] as const;
 
+/**
+ * The signed-out-only pages a signed-in user may open to add another
+ * account (`?addAccount=1`, see `multi-session.ts`): signing in, and the
+ * two-factor step that can follow it. Signing up is not one of them.
+ */
+export const ADD_ACCOUNT_PATHS = ["/sign-in", "/two-factor"] as const;
+
 /** What the proxy should do with a request. */
 export type RouteDecision =
   { action: "next" } | { action: "redirect"; location: string };
@@ -65,6 +73,18 @@ export function isSignedOutOnlyPath(pathname: string): boolean {
   return (SIGNED_OUT_ONLY_PATHS as readonly string[]).includes(path);
 }
 
+/** True for `/sign-in` or `/two-factor` with `addAccount=1` in the query. */
+export function isAddingAccount(pathname: string, search: string): boolean {
+  const path =
+    pathname.length > 1 && pathname.endsWith("/")
+      ? pathname.slice(0, -1)
+      : pathname;
+  return (
+    (ADD_ACCOUNT_PATHS as readonly string[]).includes(path) &&
+    isAddAccountSearch(search)
+  );
+}
+
 /**
  * `/sign-in?callbackURL=<path>`, with `path` (and its query) encoded so it
  * comes back intact. Returns plain `/sign-in` when `path` is not a safe
@@ -85,6 +105,8 @@ export function signInRedirect(path: string): string {
  *   the request's `callbackURL` if it is a safe relative path, otherwise
  *   `/dashboard`. An absolute or protocol-relative `callbackURL` never
  *   becomes the redirect target, so this cannot be used as an open redirect.
+ *   `/sign-in` and `/two-factor` with `addAccount=1` continue instead, so a
+ *   signed-in user can sign in to another account (`ADD_ACCOUNT_PATHS`).
  * - Anything else continues.
  *
  * This is optimistic: the cookie is not validated here, so a forged or
@@ -100,7 +122,11 @@ export function decideRoute({
     return { action: "redirect", location: signInRedirect(pathname + search) };
   }
 
-  if (hasSessionCookie && isSignedOutOnlyPath(pathname)) {
+  if (
+    hasSessionCookie &&
+    isSignedOutOnlyPath(pathname) &&
+    !isAddingAccount(pathname, search)
+  ) {
     const callbackURL = new URLSearchParams(search).get("callbackURL");
     return {
       action: "redirect",
