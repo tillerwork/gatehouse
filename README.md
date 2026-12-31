@@ -48,6 +48,11 @@ the [architecture overview](./docs/architecture.md).
   shown once and stored hashed. Send one in the `x-api-key` header to call
   the app's API, for example `GET /api/me`; keys are limited to 60 requests a
   minute and never sign in to the auth API
+- Access tokens for API clients and other services: signed-in users get a
+  15-minute JWT from `/api/auth/token` and send it as `Authorization: Bearer`;
+  other services check it against the public keys at `/api/auth/jwks`, and
+  the app's own routes with `withAccessToken()` (for example
+  `GET /api/jwt/me`)
 - Protected routes (`proxy.ts`) backed by server-side session checks
 - Dashboard with profile and linked accounts; link and unlink GitHub and
   Google from settings
@@ -228,6 +233,50 @@ callback or redirect URLs only from trusted origins: the origin of
 start with an entry that is not a plain origin (a path, a wildcard, another
 scheme), so a typo cannot trust the wrong site. Do not list `localhost` in
 production.
+
+## Calling the API with a token
+
+A signed-in user can get a short-lived access token (a JWT) and send it to
+the app's API routes or to another service:
+
+```ts
+const { data } = await authClient.token(); // GET /api/auth/token
+await fetch("/api/jwt/me", {
+  headers: { Authorization: `Bearer ${data?.token}` },
+});
+```
+
+Tokens last 15 minutes, are signed with an Ed25519 key, and carry the
+user's id (`sub`), name and email; the issuer (`iss`) and audience (`aud`)
+are the origin of `BETTER_AUTH_URL`. Ask for a new one when it runs out.
+A token is not a session: it never signs anyone in to the auth API.
+
+In this app, wrap a route handler with `withAccessToken()` from
+[`src/lib/access-token-session.ts`](./src/lib/access-token-session.ts). It
+answers 401 for a missing, expired, changed or foreign token, and for a
+token whose user was banned or deleted since it was issued.
+
+Another service checks tokens against the public keys at
+`/api/auth/jwks`, for example with [`jose`](https://github.com/panva/jose):
+
+```ts
+import { createRemoteJWKSet, jwtVerify } from "jose";
+
+const jwks = createRemoteJWKSet(
+  new URL("https://your-app.example.com/api/auth/jwks"),
+);
+const { payload } = await jwtVerify(token, jwks, {
+  issuer: "https://your-app.example.com",
+  audience: "https://your-app.example.com",
+  algorithms: ["EdDSA"],
+});
+```
+
+Keys are made on first use and kept in the `jwks` table, the private key
+encrypted with `BETTER_AUTH_SECRET` (changing the secret means deleting the
+rows so new keys are made). The settings live in
+[`src/lib/access-tokens.ts`](./src/lib/access-tokens.ts) and
+[`src/lib/jwt-plugin.ts`](./src/lib/jwt-plugin.ts).
 
 ## Admin area
 

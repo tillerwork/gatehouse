@@ -84,6 +84,7 @@ signed, `HttpOnly` cookie. The lifetime and cookie settings live in
 | Server actions      | `requireActionSession()` in `session.ts`                                                                                                                                  | Yes; throws `UnauthorizedError`                  |
 | Route handlers      | `withSession(handler)` in `session.ts`                                                                                                                                    | Yes; answers 401                                 |
 | API key routes      | `withApiKey(handler)` in [`src/lib/api-key-session.ts`](../src/lib/api-key-session.ts) (`x-api-key` header, not the cookie)                                               | The key, not a session; answers 401 or 429       |
+| Access token routes | `withAccessToken(handler)` in [`src/lib/access-token-session.ts`](../src/lib/access-token-session.ts) (`Authorization: Bearer`, not the cookie)                           | The token's signature and claims; answers 401    |
 | Admin pages         | `requireAdmin()` in `session.ts`, `RequireAdmin` in [`src/components/require-admin.tsx`](../src/components/require-admin.tsx)                                             | Yes, plus the app `admin` role; others get a 404 |
 | Auth API            | Better Auth itself, on every `/api/auth/*` endpoint that needs it                                                                                                         | Yes                                              |
 
@@ -117,6 +118,7 @@ Each one gets its options from a file of its own, so `auth.ts` stays a list.
 | `admin`                        | App-level admins who list, ban and unban users at `/admin`; impersonation is off                                                              | [`src/lib/admin-plugin.ts`](../src/lib/admin-plugin.ts), [`src/lib/admin.ts`](../src/lib/admin.ts)                                                                      |
 | `apiKeyGuardPlugin` (app)      | Holds API key names to the rules, refuses custom prefixes and deletes a deleted user's keys; must stay before `apiKey`                        | [`src/lib/api-key-plugin.ts`](../src/lib/api-key-plugin.ts)                                                                                                             |
 | `apiKey`                       | API keys for scripts (`x-api-key`), stored hashed and shown once; never a session on the auth API; routes check them with `withApiKey()`      | [`src/lib/api-key-plugin.ts`](../src/lib/api-key-plugin.ts), [`src/lib/api-keys.ts`](../src/lib/api-keys.ts)                                                            |
+| `jwt`                          | Short-lived access tokens (JWTs) from `/token` for API clients and other services, checked with the public keys at `/jwks`; never a session   | [`src/lib/jwt-plugin.ts`](../src/lib/jwt-plugin.ts), [`src/lib/access-tokens.ts`](../src/lib/access-tokens.ts)                                                          |
 | `breachedPasswordPlugin` (app) | Refuses new passwords found in Have I Been Pwned; fails open                                                                                  | [`src/lib/breached-password-plugin.ts`](../src/lib/breached-password-plugin.ts)                                                                                         |
 | `profilePlugin` (app)          | Enforces the profile rules (name length, `https:` avatar) on `/update-user`, whoever sends it                                                 | [`src/lib/profile-plugin.ts`](../src/lib/profile-plugin.ts)                                                                                                             |
 | `securityLogPlugin` (app)      | Records sign-ins and security changes in `security_event` and serves the user's last 50 at `/security-events`; never fails a request          | [`src/lib/security-log-plugin.ts`](../src/lib/security-log-plugin.ts), [`src/lib/security-log.ts`](../src/lib/security-log.ts)                                          |
@@ -134,7 +136,7 @@ its own table and a read-only endpoint. One more app rule is a plain
 makes the password required to delete an account that has one.
 
 The client mirrors the server: [`src/lib/auth-client.ts`](../src/lib/auth-client.ts)
-adds the client half of `twoFactor`, `magicLink`, `emailOTP`, `passkey`, `username`, `apiKey`,
+adds the client half of `twoFactor`, `magicLink`, `emailOTP`, `passkey`, `username`, `apiKey`, `jwt`,
 `organization`, `admin`, `lastLoginMethod` and `multiSession`, with the same roles from `permissions.ts` and `admin.ts`.
 
 Better Auth's docs for each: [2FA](https://better-auth.com/docs/plugins/2fa),
@@ -142,6 +144,7 @@ Better Auth's docs for each: [2FA](https://better-auth.com/docs/plugins/2fa),
 [magic link](https://better-auth.com/docs/plugins/magic-link),
 [email OTP](https://better-auth.com/docs/plugins/email-otp),
 [API key](https://better-auth.com/docs/plugins/api-key),
+[JWT](https://better-auth.com/docs/plugins/jwt),
 [passkey](https://better-auth.com/docs/plugins/passkey),
 [username](https://better-auth.com/docs/plugins/username),
 [admin](https://better-auth.com/docs/plugins/admin) and

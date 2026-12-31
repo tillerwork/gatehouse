@@ -7,6 +7,7 @@ import { nextCookies } from "better-auth/next-js";
 import {
   admin,
   emailOTP,
+  jwt,
   lastLoginMethod,
   magicLink,
   multiSession,
@@ -38,6 +39,7 @@ import {
   emailOtpPluginOptions,
 } from "@/lib/email-otp-plugin";
 import { env } from "@/lib/env";
+import { jwtPluginOptions } from "@/lib/jwt-plugin";
 import { lastLoginMethodPluginOptions } from "@/lib/last-login-method-plugin";
 import {
   magicLinkGuardPlugin,
@@ -331,6 +333,15 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   `api-keys.ts` and refuses custom prefixes. Options in
  *   `api-key-plugin.ts`; routes check keys with `withApiKey()` in
  *   `api-key-session.ts`.
+ * - `jwt`: signed-in users get a short-lived access token (a JWT, 15
+ *   minutes) from `/token` and send it as `Authorization: Bearer` to API
+ *   routes or other services, which check it against the public keys at
+ *   `/jwks`. Ed25519 keys, private keys encrypted at rest, issuer and
+ *   audience the origin of `BETTER_AUTH_URL`, and only the user's id, name
+ *   and email in the token. A token never stands in for a session on the
+ *   auth API, and `/get-session` does not hand one out. Options in
+ *   `jwt-plugin.ts`, rules in `access-tokens.ts`; routes check tokens with
+ *   `withAccessToken()` in `access-token-session.ts`.
  * - `breachedPasswordPlugin`: new passwords (sign-up, reset, change) that
  *   appear in Have I Been Pwned are refused with 400 `PASSWORD_COMPROMISED`.
  *   Only a 5-character hash prefix leaves the server, and the check fails
@@ -405,6 +416,7 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
       admin(adminPluginOptions()),
       apiKeyGuardPlugin(),
       apiKey(apiKeyPluginOptions()),
+      jwt(jwtPluginOptions({ baseURL: env.BETTER_AUTH_URL })),
       breachedPasswordPlugin({
         enabled: env.BREACHED_PASSWORD_CHECK,
         ...deps.breachedPasswords,
