@@ -8,6 +8,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { authHttp, createVerifiedUser } from "@/lib/auth-http-test-utils";
 import { user } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
 import { createMemoryMailer } from "@/lib/mail/memory";
@@ -47,6 +48,7 @@ const TWO_FACTOR_COOKIE_NAME = `${COOKIE_PREFIX}.two_factor`;
 
 let db: TestDb;
 let auth: ReturnType<typeof createAuth>;
+const http = authHttp(() => auth, BASE_URL);
 const mailer = createMemoryMailer();
 let counter = 0;
 
@@ -72,18 +74,7 @@ async function post(
   body: unknown,
   { cookie, ip = nextTestClientIp() }: PostOptions = {},
 ) {
-  return auth.handler(
-    new Request(`${BASE_URL}/api/auth${path}`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: BASE_URL,
-        "x-forwarded-for": ip,
-        ...(cookie ? { cookie } : {}),
-      },
-      body: JSON.stringify(body),
-    }),
-  );
+  return http.post(path, body, { cookie, ip });
 }
 
 /** The `name=value` pairs a response sets, without expired cookies. */
@@ -102,17 +93,14 @@ function setsCookie(response: Response, name: string) {
 async function createUser() {
   counter += 1;
   const email = `username-${counter}@example.test`;
-  await auth.api.signUpEmail({
-    body: { name: "User Name", email, password: PASSWORD },
+  const { id } = await createVerifiedUser(http, db, {
+    name: "User Name",
+    email,
+    password: PASSWORD,
   });
-  await db
-    .update(user)
-    .set({ emailVerified: true })
-    .where(eq(user.email, email));
   const response = await post("/sign-in/email", { email, password: PASSWORD });
   expect(response.status).toBe(200);
-  const [row] = await db.select().from(user).where(eq(user.email, email));
-  return { id: row.id, email, cookie: cookiesFrom(response).join("; ") };
+  return { id, email, cookie: cookiesFrom(response).join("; ") };
 }
 
 async function setUsername(cookie: string, username: unknown) {

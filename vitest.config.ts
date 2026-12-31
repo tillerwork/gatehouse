@@ -20,6 +20,7 @@ export default defineConfig({
         "src/**/*.d.ts",
         "src/**/__fixtures__/**",
         // Test-only helpers.
+        "src/lib/auth-http-test-utils.ts",
         "src/lib/auth-test-utils.ts",
         "src/lib/passkey-test-utils.ts",
         "src/lib/test-client-ip.ts",

@@ -1,4 +1,3 @@
-import { eq } from "drizzle-orm";
 import {
   afterAll,
   afterEach,
@@ -9,7 +8,11 @@ import {
   it,
   vi,
 } from "vitest";
-import { rateLimit, user } from "@/lib/db/schema";
+import {
+  authHttp,
+  createVerifiedUser as saveVerifiedUser,
+} from "@/lib/auth-http-test-utils";
+import { rateLimit } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
 import { createMemoryMailer } from "@/lib/mail/memory";
 import {
@@ -37,6 +40,7 @@ const START = new Date();
 
 let db: TestDb;
 let auth: ReturnType<typeof createAuth>;
+const http = authHttp(() => auth, BASE_URL);
 const mailer = createMemoryMailer();
 let emailCounter = 0;
 
@@ -87,25 +91,11 @@ function post(
   ip: string,
   instance: ReturnType<typeof createAuth> = auth,
 ) {
-  return instance.handler(
-    new Request(`${BASE_URL}/api/auth${path}`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: BASE_URL,
-        "x-forwarded-for": ip,
-      },
-      body: JSON.stringify(body),
-    }),
-  );
+  return authHttp(() => instance, BASE_URL).post(path, body, { ip });
 }
 
 function getSession(ip: string) {
-  return auth.handler(
-    new Request(`${BASE_URL}/api/auth/get-session`, {
-      headers: { "x-forwarded-for": ip },
-    }),
-  );
+  return http.get("/get-session", { ip });
 }
 
 /** Sends `count` allowed requests from `ip` and checks none was limited. */
@@ -119,13 +109,11 @@ async function useUpLimit(path: RateLimitedPath, ip: string, count?: number) {
 
 /** Saves a verified email/password user (sign-up has its own tests). */
 async function createVerifiedUser(email: string) {
-  await auth.api.signUpEmail({
-    body: { name: "Rate Limit", email, password: PASSWORD },
+  await saveVerifiedUser(http, db, {
+    name: "Rate Limit",
+    email,
+    password: PASSWORD,
   });
-  await db
-    .update(user)
-    .set({ emailVerified: true })
-    .where(eq(user.email, email));
 }
 
 beforeAll(async () => {

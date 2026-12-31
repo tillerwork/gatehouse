@@ -9,6 +9,11 @@ import {
   vi,
 } from "vitest";
 import {
+  authHttp,
+  createVerifiedUser,
+  linkSentTo,
+} from "@/lib/auth-http-test-utils";
+import {
   account,
   securityEvent,
   session,
@@ -63,6 +68,7 @@ const FIREFOX_ON_WINDOWS =
 let db: TestDb;
 let auth: ReturnType<typeof createAuth>;
 const mailer = createMemoryMailer();
+const http = authHttp(() => auth, BASE_URL);
 let counter = 0;
 
 beforeAll(async () => {
@@ -148,16 +154,12 @@ function newEmail(label = "log") {
 }
 
 /** A new verified email/password user (not signed in). */
-async function createUser(email = newEmail()) {
-  await auth.api.signUpEmail({
-    body: { name: "Log User", email, password: PASSWORD },
+function createUser(email = newEmail()) {
+  return createVerifiedUser(http, db, {
+    name: "Log User",
+    email,
+    password: PASSWORD,
   });
-  await db
-    .update(user)
-    .set({ emailVerified: true })
-    .where(eq(user.email, email));
-  const [row] = await db.select().from(user).where(eq(user.email, email));
-  return { email, id: row.id };
 }
 
 async function signIn(
@@ -221,15 +223,6 @@ async function twoFactorUser() {
   });
   expect(verified.status).toBe(200);
   return { ...owner, ...setup };
-}
-
-/** The link in the latest email sent to `email`. */
-function linkSentTo(email: string): URL {
-  const message = mailer.latest(email);
-  if (!message) throw new Error(`no email sent to ${email}`);
-  const match = message.text.match(/https?:\/\/\S+/);
-  if (!match) throw new Error("no link in the email");
-  return new URL(match[0]);
 }
 
 /**
@@ -328,7 +321,7 @@ describe("sign-in events", () => {
     });
     expect(await eventsOf(id)).toHaveLength(0);
 
-    const response = await get(linkSentTo(email).toString(), jar);
+    const response = await get(linkSentTo(mailer, email).toString(), jar);
 
     expect(response.status).toBe(302);
     expect(await typesOf(id)).toEqual(["sign_in:magic-link"]);
@@ -582,7 +575,7 @@ describe("password and email events", () => {
     await auth.api.requestPasswordReset({
       body: { email, redirectTo: "/reset-password" },
     });
-    const token = linkSentTo(email).pathname.split("/").at(-1);
+    const token = linkSentTo(mailer, email).pathname.split("/").at(-1);
 
     const response = await post("/reset-password", new CookieJar(), {
       token,
@@ -614,7 +607,7 @@ describe("password and email events", () => {
     });
     expect(requested.status).toBe(200);
     expect(await typesOf(id)).toEqual(["sign_in:password"]);
-    const link = linkSentTo(newAddress);
+    const link = linkSentTo(mailer, newAddress);
 
     const opened = await get(link.toString(), jar);
     const reused = await get(link.toString(), jar);
@@ -631,7 +624,10 @@ describe("password and email events", () => {
     });
     const [row] = await db.select().from(user).where(eq(user.email, email));
 
-    const response = await get(linkSentTo(email).toString(), new CookieJar());
+    const response = await get(
+      linkSentTo(mailer, email).toString(),
+      new CookieJar(),
+    );
 
     expect(response.status).toBe(302);
     expect(await eventsOf(row.id)).toHaveLength(0);
@@ -739,7 +735,9 @@ describe("what is stored", () => {
     await auth.api.requestPasswordReset({
       body: { email: owner.email, redirectTo: "/reset-password" },
     });
-    const resetToken = linkSentTo(owner.email).pathname.split("/").at(-1)!;
+    const resetToken = linkSentTo(mailer, owner.email)
+      .pathname.split("/")
+      .at(-1)!;
     await post("/reset-password", new CookieJar(), {
       token: resetToken,
       newPassword: PASSWORD,

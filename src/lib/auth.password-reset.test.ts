@@ -9,6 +9,12 @@ import {
   it,
   vi,
 } from "vitest";
+import {
+  authHttp,
+  createVerifiedUser,
+  linkSentTo,
+  sessionCookieFrom,
+} from "@/lib/auth-http-test-utils";
 import { session, user, verification } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
 import type { MailMessage } from "@/lib/mail";
@@ -39,6 +45,7 @@ const SAME_ANSWER = {
 let db: TestDb;
 let auth: ReturnType<typeof createAuth>;
 const mailer = createMemoryMailer();
+const http = authHttp(() => auth, BASE_URL);
 let emailCounter = 0;
 
 /** A fresh address per test, so tests sharing the file's database don't clash. */
@@ -49,13 +56,7 @@ function newEmail() {
 
 /** Signs up and marks the email verified (that flow has its own tests). */
 async function createUser(email: string, name = "Test Person") {
-  await auth.api.signUpEmail({
-    body: { name, email, password: OLD_PASSWORD },
-  });
-  await db
-    .update(user)
-    .set({ emailVerified: true })
-    .where(eq(user.email, email));
+  await createVerifiedUser(http, db, { name, email, password: OLD_PASSWORD });
   mailer.clear();
 }
 
@@ -71,46 +72,17 @@ function resetPassword(token: string, newPassword: string = NEW_PASSWORD) {
   return auth.api.resetPassword({ body: { token, newPassword } });
 }
 
-/** The reset link in the latest email sent to `email`. */
-function linkSentTo(email: string): URL {
-  const message = mailer.latest(email);
-  if (!message) throw new Error(`no email sent to ${email}`);
-  const match = message.text.match(/https?:\/\/\S+/);
-  if (!match) throw new Error("no link in the email");
-  return new URL(match[0]);
-}
-
 /** The token at the end of the link's path, `/api/auth/reset-password/<token>`. */
 function tokenFrom(link: URL): string {
   return link.pathname.split("/").at(-1)!;
 }
 
-/** Opens a link the way a browser would, without following the redirect. */
-function open(link: URL | string) {
-  return auth.handler(new Request(link, { redirect: "manual" }));
-}
-
-/** POSTs JSON to an auth endpoint through the HTTP handler. */
-function post(path: string, body: unknown) {
-  return auth.handler(
-    new Request(`${BASE_URL}/api/auth${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json", origin: BASE_URL },
-      body: JSON.stringify(body),
-    }),
-  );
-}
-
 /** Signs in and returns a `cookie` header carrying the new session. */
 async function signedInCookie(email: string, password: string) {
-  const { headers } = await auth.api.signInEmail({
-    body: { email, password },
-    returnHeaders: true,
-  });
-  const setCookie = headers.get("set-cookie") ?? "";
-  const pair = setCookie.split(";")[0];
-  expect(pair).toContain("session_token=");
-  return new Headers({ cookie: pair });
+  const response = await http.post("/sign-in/email", { email, password });
+  const cookie = sessionCookieFrom(response);
+  expect(cookie).not.toBeNull();
+  return new Headers({ cookie: cookie! });
 }
 
 async function sessionCount(email: string) {
@@ -169,7 +141,7 @@ describe("requesting a reset", () => {
     expect(message.subject).toBe("Reset your Gatehouse password");
     expect(message.text).toContain("Hi Ada,");
 
-    const link = linkSentTo(email);
+    const link = linkSentTo(mailer, email);
     expect(link.origin).toBe(BASE_URL);
     expect(link.pathname).toMatch(/^\/api\/auth\/reset-password\/[\w-]+$/);
     expect(link.searchParams.get("callbackURL")).toBe(RESET_PASSWORD_PATH);
@@ -192,11 +164,11 @@ describe("requesting a reset", () => {
     const known = newEmail();
     await createUser(known);
 
-    const knownResponse = await post("/request-password-reset", {
+    const knownResponse = await http.post("/request-password-reset", {
       email: known,
       redirectTo: RESET_PASSWORD_PATH,
     });
-    const unknownResponse = await post("/request-password-reset", {
+    const unknownResponse = await http.post("/request-password-reset", {
       email: "still-nobody@example.test",
       redirectTo: RESET_PASSWORD_PATH,
     });
@@ -226,7 +198,7 @@ describe("requesting a reset", () => {
 
     await requestReset(email, "/somewhere-else");
 
-    expect(linkSentTo(email).searchParams.get("callbackURL")).toBe(
+    expect(linkSentTo(mailer, email).searchParams.get("callbackURL")).toBe(
       RESET_PASSWORD_PATH,
     );
   });
@@ -235,7 +207,7 @@ describe("requesting a reset", () => {
     const email = newEmail();
     await createUser(email);
 
-    const response = await post("/request-password-reset", {
+    const response = await http.post("/request-password-reset", {
       email,
       redirectTo: "https://evil.example/phish",
     });
@@ -261,9 +233,9 @@ describe("the reset link", () => {
     const email = newEmail();
     await createUser(email);
     await requestReset(email);
-    const link = linkSentTo(email);
+    const link = linkSentTo(mailer, email);
 
-    const response = await open(link);
+    const response = await http.open(link);
 
     expect(response.status).toBe(302);
     const location = new URL(response.headers.get("location")!, BASE_URL);
@@ -277,14 +249,14 @@ describe("the reset link", () => {
     await createUser(email);
     await requestReset(email);
 
-    const response = await open(linkSentTo(email));
+    const response = await http.open(linkSentTo(mailer, email));
 
     expect(response.headers.get("set-cookie")).toBeNull();
     expect(await sessionCount(email)).toBe(0);
   });
 
   it("redirects an unknown token with error=INVALID_TOKEN", async () => {
-    const response = await open(
+    const response = await http.open(
       `${BASE_URL}/api/auth/reset-password/not-a-real-token?callbackURL=${RESET_PASSWORD_PATH}`,
     );
 
@@ -299,10 +271,10 @@ describe("the reset link", () => {
     const email = newEmail();
     await createUser(email);
     await requestReset(email);
-    const link = linkSentTo(email);
+    const link = linkSentTo(mailer, email);
     link.searchParams.set("callbackURL", "https://evil.example/phish");
 
-    const response = await open(link);
+    const response = await http.open(link);
 
     expect(response.status).toBe(403);
     expect(response.headers.get("location")).toBeNull();
@@ -315,7 +287,7 @@ describe("setting the new password", () => {
     await createUser(email);
     await requestReset(email);
 
-    const result = await resetPassword(tokenFrom(linkSentTo(email)));
+    const result = await resetPassword(tokenFrom(linkSentTo(mailer, email)));
 
     expect(result).toEqual({ status: true });
     const signedIn = await signIn(email, NEW_PASSWORD);
@@ -328,7 +300,7 @@ describe("setting the new password", () => {
     await createUser(email);
     await requestReset(email);
 
-    await resetPassword(tokenFrom(linkSentTo(email)));
+    await resetPassword(tokenFrom(linkSentTo(mailer, email)));
 
     await expect(signIn(email, OLD_PASSWORD)).rejects.toMatchObject({
       statusCode: 401,
@@ -340,7 +312,7 @@ describe("setting the new password", () => {
     const email = newEmail();
     await createUser(email);
     await requestReset(email);
-    const link = linkSentTo(email);
+    const link = linkSentTo(mailer, email);
     const token = tokenFrom(link);
     await resetPassword(token);
 
@@ -359,7 +331,7 @@ describe("setting the new password", () => {
     );
 
     // The emailed link now lands on the error state too.
-    const response = await open(link);
+    const response = await http.open(link);
     const location = new URL(response.headers.get("location")!, BASE_URL);
     expect(location.searchParams.get("error")).toBe("INVALID_TOKEN");
   });
@@ -368,7 +340,7 @@ describe("setting the new password", () => {
     const email = newEmail();
     await createUser(email);
     await requestReset(email);
-    const token = tokenFrom(linkSentTo(email));
+    const token = tokenFrom(linkSentTo(mailer, email));
     const identifier = `reset-password:${token}`;
     const stored = () =>
       db
@@ -391,7 +363,7 @@ describe("setting the new password", () => {
     expect(await auth.api.getSession({ headers: laptop })).not.toBeNull();
 
     await requestReset(email);
-    await resetPassword(tokenFrom(linkSentTo(email)));
+    await resetPassword(tokenFrom(linkSentTo(mailer, email)));
 
     expect(await sessionCount(email)).toBe(0);
     expect(await auth.api.getSession({ headers: laptop })).toBeNull();
@@ -406,7 +378,7 @@ describe("setting the new password", () => {
     const theirs = await signedInCookie(bystander, OLD_PASSWORD);
 
     await requestReset(email);
-    await resetPassword(tokenFrom(linkSentTo(email)));
+    await resetPassword(tokenFrom(linkSentTo(mailer, email)));
 
     expect(await auth.api.getSession({ headers: theirs })).not.toBeNull();
   });
@@ -428,7 +400,7 @@ describe("setting the new password", () => {
     const email = newEmail();
     await createUser(email);
     await requestReset(email);
-    const link = linkSentTo(email);
+    const link = linkSentTo(mailer, email);
 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(
@@ -438,7 +410,7 @@ describe("setting the new password", () => {
       statusCode: 400,
       body: { code: "INVALID_TOKEN" },
     });
-    const response = await open(link);
+    const response = await http.open(link);
     vi.useRealTimers();
 
     const location = new URL(response.headers.get("location")!, BASE_URL);
@@ -452,7 +424,7 @@ describe("setting the new password", () => {
     const email = newEmail();
     await createUser(email);
     await requestReset(email);
-    const token = tokenFrom(linkSentTo(email));
+    const token = tokenFrom(linkSentTo(mailer, email));
 
     await expect(resetPassword(token, "short")).rejects.toMatchObject({
       statusCode: 400,

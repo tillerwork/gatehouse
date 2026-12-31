@@ -1,10 +1,9 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { authHttp, sessionCookieFrom } from "@/lib/auth-http-test-utils";
 import { session as sessionTable, user as userTable } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
 import { createMemoryMailer } from "@/lib/mail/memory";
-import { SESSION_COOKIE_NAME } from "@/lib/session-policy";
-import { nextTestClientIp } from "@/lib/test-client-ip";
 
 // `server-only` throws outside a React Server environment; Vitest is not one.
 vi.mock("server-only", () => ({}));
@@ -28,6 +27,7 @@ const PASSWORD = "correct horse battery staple";
 
 let db: TestDb;
 let auth: ReturnType<typeof createAuth>;
+const http = authHttp(() => auth, BASE_URL);
 let counter = 0;
 
 beforeAll(async () => {
@@ -45,26 +45,14 @@ function send(
   path: string,
   { cookie = "", body }: { cookie?: string; body?: unknown } = {},
 ) {
-  return auth.handler(
-    new Request(`${BASE_URL}/api/auth${path}`, {
-      method,
-      headers: {
-        origin: BASE_URL,
-        "x-forwarded-for": nextTestClientIp(),
-        ...(body === undefined ? {} : { "content-type": "application/json" }),
-        cookie,
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    }),
-  );
+  return method === "POST"
+    ? http.post(path, body, { cookie })
+    : http.get(path, { cookie });
 }
 
 /** The `name=value` session cookie from a response, or `""`. */
 function sessionCookie(response: Response): string {
-  const match = response.headers
-    .getSetCookie()
-    .find((cookie) => cookie.startsWith(`${SESSION_COOKIE_NAME}=`));
-  return match ? match.split(";")[0] : "";
+  return sessionCookieFrom(response) ?? "";
 }
 
 function signIn(email: string) {
