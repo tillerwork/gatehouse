@@ -63,6 +63,7 @@ describe("auth migrations", () => {
       "account",
       "apikey",
       "invitation",
+      "jwks",
       "member",
       "organization",
       "passkey",
