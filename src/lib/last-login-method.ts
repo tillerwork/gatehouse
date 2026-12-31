@@ -27,8 +27,8 @@ export const LAST_LOGIN_METHOD_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 /**
  * Every value the cookie can hold in this app: Better Auth's names for email
- * and password (sign-up counts too), GitHub, Google, a magic link and a
- * passkey, plus `username` from `resolveAppLoginMethod()`.
+ * and password (sign-up counts too), GitHub, Google, a magic link, an
+ * emailed code and a passkey, plus `username` from `resolveAppLoginMethod()`.
  */
 export const LAST_LOGIN_METHODS = [
   "email",
@@ -36,6 +36,7 @@ export const LAST_LOGIN_METHODS = [
   "github",
   "google",
   "magic-link",
+  "email-otp",
   "passkey",
 ] as const;
 
@@ -43,7 +44,7 @@ export type LastLoginMethod = (typeof LAST_LOGIN_METHODS)[number];
 
 /** The parts of `/sign-in` that can carry the "Last used" label. */
 export type SignInOption =
-  "password" | "github" | "google" | "magic-link" | "passkey";
+  "password" | "github" | "google" | "magic-link" | "email-otp" | "passkey";
 
 /** The label shown next to the last used option. Fixed text, never the cookie value. */
 export const LAST_USED_LABEL = "Last used";
@@ -71,6 +72,7 @@ export function signInOptionFor(method: LastLoginMethod): SignInOption {
     case "github":
     case "google":
     case "magic-link":
+    case "email-otp":
     case "passkey":
       return method;
   }
@@ -86,7 +88,8 @@ export function lastUsedSignInOption(value: unknown): SignInOption | null {
  * The app's addition to Better Auth's resolver (`customResolveMethod`):
  * `/sign-in/username` is `username`. `null` leaves every other path to
  * Better Auth (`/sign-in/email`, `/sign-up/email`, `/callback/:id`,
- * `/magic-link/verify`, `/passkey/verify-authentication`, ...).
+ * `/magic-link/verify`, `/sign-in/email-otp`, `/passkey/verify-authentication`,
+ * ...).
  */
 export function resolveAppLoginMethod(
   path: string | undefined,

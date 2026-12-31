@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AddAccountNotice } from "@/components/auth/add-account-notice";
+import { EmailOtpForm } from "@/components/auth/email-otp-form";
 import { MagicLinkForm } from "@/components/auth/magic-link-form";
 import { MagicLinkNotice } from "@/components/auth/magic-link-notice";
 import { PasskeySignIn } from "@/components/auth/passkey-sign-in";
@@ -42,6 +43,7 @@ export default function SignInPage() {
         <span className="h-px flex-1 bg-zinc-300 dark:bg-zinc-700" />
       </div>
       <MagicLinkForm />
+      <EmailOtpForm />
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
         No account yet?{" "}
         <Link
