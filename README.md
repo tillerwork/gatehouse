@@ -26,6 +26,10 @@ the [architecture overview](./docs/architecture.md).
 - New passwords found in known data breaches (Have I Been Pwned) are refused
   on sign-up, password reset and password change
 - Two-factor authentication (TOTP) with backup codes
+- Security activity log in security settings: your last 50 sign-ins (with
+  the method), sign-outs, wrong two-factor codes, password, email and
+  two-factor changes, ended sessions and linked accounts, with the time,
+  device and IP address; no token, code or password is ever stored
 - Passkeys (WebAuthn): add, name and delete them in security settings, and
   sign in with one from the sign-in page; the device must check your
   fingerprint, face or PIN, and passkeys only work on the host name of
