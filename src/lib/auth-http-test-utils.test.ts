@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   authHttp,
+  codeSentTo,
   createVerifiedUser,
   linkSentTo,
   sessionCookieFrom,
@@ -150,6 +151,37 @@ describe("linkSentTo", () => {
 
     expect(() => linkSentTo(mail, "a@example.test")).toThrow(
       "no link in the latest email to a@example.test",
+    );
+  });
+});
+
+describe("codeSentTo", () => {
+  it("reads the code from the latest email to that address", async () => {
+    const mail = createMemoryMailer();
+    await mail.send(message("a@example.test", "Code:\n\n111111\n"));
+    await mail.send(
+      message("a@example.test", "Code:\n\n222222\n\nFor 5 minutes"),
+    );
+    await mail.send(message("b@example.test", "Code:\n\n333333"));
+
+    expect(codeSentTo(mail, "a@example.test")).toBe("222222");
+  });
+
+  it("throws a clear error when nothing was sent to the address", async () => {
+    const mail = createMemoryMailer();
+    await mail.send(message("b@example.test", "333333"));
+
+    expect(() => codeSentTo(mail, "a@example.test")).toThrow(
+      "no email sent to a@example.test",
+    );
+  });
+
+  it("throws a clear error when the email has no code", async () => {
+    const mail = createMemoryMailer();
+    await mail.send(message("a@example.test", "Valid for 300 seconds"));
+
+    expect(() => codeSentTo(mail, "a@example.test")).toThrow(
+      "no code in the latest email to a@example.test",
     );
   });
 });
