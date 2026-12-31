@@ -33,9 +33,6 @@ the [architecture overview](./docs/architecture.md).
 - "Last used" label on the sign-in page for the method you signed in with
   last (email or username and password, GitHub, Google, sign-in link or
   passkey), remembered in a cookie only, so you don't make a second account
-- Several accounts in one browser (up to 3): add another from the user menu,
-  switch between them, and sign out of one or all; only accounts signed in
-  in this browser can be switched to
 - Passkeys (WebAuthn): add, name and delete them in security settings, and
   sign in with one from the sign-in page; the device must check your
   fingerprint, face or PIN, and passkeys only work on the host name of
@@ -44,6 +41,9 @@ the [architecture overview](./docs/architecture.md).
 - Dashboard with profile and linked accounts; link and unlink GitHub and
   Google from settings
 - Active sessions page with revoke, and account deletion with confirmation
+- Several accounts in one browser: stay signed in to up to 3 accounts,
+  switch between them from the user menu, add another, and sign out of one
+  or all of them
 - Organizations: create, switch, invite by email, accept and decline, and
   leave (the only owner has to hand ownership over first); owners can delete
   an organization after typing its slug
@@ -200,6 +200,21 @@ and are set explicitly instead of relying on Better Auth's defaults.
 (`__Secure-gatehouse.session_token`), which browsers only accept over HTTPS.
 A production build on `http://localhost` (`pnpm build && pnpm start`) keeps
 plain cookies so it still works locally.
+
+### Several accounts in one browser
+
+Better Auth's [multi-session plugin](https://better-auth.com/docs/plugins/multi-session)
+keeps one extra signed cookie per account (`gatehouse.session_token_multi-...`,
+with the same attributes as the session cookie), up to 3 accounts per
+browser. The user menu lists the other accounts, switches to one, signs out
+of one, and links to "Add another account" (`/sign-in?addAccount=1`, which
+signed-in users may open). "Sign out of all accounts" ends every session in
+the browser. Switching only accepts sessions the browser already holds;
+expired sessions and banned accounts drop out of the list. Session tokens
+stay on the server: the list endpoint is closed over HTTP and the menu reads
+`/api/device-accounts`, which returns names and session ids only. A sign-in
+without "remember me" is not kept for switching, so nothing outlives the
+browser session. The rules live in [`src/lib/device-accounts.ts`](./src/lib/device-accounts.ts).
 
 ### Trusted origins
 
