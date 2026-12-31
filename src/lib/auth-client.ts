@@ -56,7 +56,7 @@ export const authClient = createAuthClient({
     magicLinkClient(),
     passkeyClient(),
     usernameClient({ displayUsername: false }),
-    organizationClient({ ac, roles }),
+    organizationClient({ ac, roles, teams: { enabled: true } }),
     adminClient({ ac: adminAc, roles: adminRoles }),
   ],
 });

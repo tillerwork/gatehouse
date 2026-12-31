@@ -14,6 +14,12 @@ import {
   validateOrganizationSlug,
 } from "@/lib/organizations";
 import { ac, roles } from "@/lib/permissions";
+import {
+  INVALID_TEAM_NAME,
+  TEAMS_OPTIONS,
+  normalizeTeamName,
+  validateTeamName,
+} from "@/lib/teams";
 
 type OrganizationOptions = NonNullable<Parameters<typeof organization>[0]>;
 
@@ -45,6 +51,22 @@ function assertValidOrganization(data: { name?: unknown; slug?: unknown }) {
       message: problems.join(" "),
     });
   }
+}
+
+/**
+ * Refuses a team name that breaks the rules in `teams.ts` and returns the
+ * trimmed name. Better Auth itself accepts any string, so without this a
+ * direct API call could save an empty or very long name.
+ */
+function assertValidTeamName(name: unknown): string {
+  const error = validateTeamName(name);
+  if (error) {
+    throw new APIError("BAD_REQUEST", {
+      code: INVALID_TEAM_NAME,
+      message: error,
+    });
+  }
+  return normalizeTeamName(name as string);
 }
 
 /** What the plugin needs from `auth.ts` to send invitation emails. */
@@ -80,6 +102,9 @@ export type OrganizationPluginDeps = {
  *   Auth checks them on every organization endpoint, together with its owner
  *   rules: only owners give the owner role, change an owner's role or remove
  *   an owner, and an organization always keeps at least one owner.
+ * - Teams: on, with no default team and the last team removable
+ *   (`TEAMS_OPTIONS`). Better Auth lets owners and admins manage them; team
+ *   names follow `validateTeamName` on create and rename. See `teams.ts`.
  * - Deleting: only owners (`organization: ["delete"]`). Better Auth removes
  *   the members, invitations and organization; `afterDeleteOrganization`
  *   then clears `activeOrganizationId` on every session that still had it.
@@ -90,6 +115,7 @@ export function organizationPluginOptions(deps: OrganizationPluginDeps) {
     ac,
     roles,
     creatorRole: ORGANIZATION_CREATOR_ROLE,
+    teams: TEAMS_OPTIONS,
     invitationExpiresIn: INVITATION_TTL_SECONDS,
     requireEmailVerificationOnInvitation: true,
     async sendInvitationEmail({ id, email, role, organization, inviter }) {
@@ -117,6 +143,15 @@ export function organizationPluginOptions(deps: OrganizationPluginDeps) {
         if (organization.name === undefined) return;
         return {
           data: { ...organization, name: organization.name.trim() },
+        };
+      },
+      async beforeCreateTeam({ team }) {
+        return { data: { ...team, name: assertValidTeamName(team.name) } };
+      },
+      async beforeUpdateTeam({ updates }) {
+        if (updates.name === undefined) return;
+        return {
+          data: { ...updates, name: assertValidTeamName(updates.name) },
         };
       },
       async afterDeleteOrganization({ organization }, ctx) {
