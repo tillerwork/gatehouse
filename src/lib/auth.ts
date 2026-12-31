@@ -47,6 +47,7 @@ import {
   withResetPasswordCallback,
 } from "@/lib/password-reset";
 import { rateLimitOptions } from "@/lib/rate-limit";
+import { securityLogPlugin } from "@/lib/security-log-plugin";
 import { cookieOptions, sessionOptions } from "@/lib/session-policy";
 import { siteConfig } from "@/lib/site";
 import { socialProvidersFrom } from "@/lib/social-providers";
@@ -302,6 +303,12 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  * - `profilePlugin`: the app's own rules for `/update-user`, so a name is
  *   1 to 80 characters and an avatar URL is `https:`, whoever sends the
  *   request. The rules are in `profile.ts`, the hook in `profile-plugin.ts`.
+ * - `securityLogPlugin`: records sign-ins, sign-outs, failed two-factor
+ *   codes, password, email and two-factor changes, revoked sessions and
+ *   linked accounts in the `security_event` table, and serves the user's
+ *   last 50 at `/security-events` for `/settings/security`. Recording never
+ *   fails a request, and no token, code or password is stored. See
+ *   `security-log.ts` and `security-log-plugin.ts`.
  * - `nextCookies`: lets server actions set auth cookies.
  */
 export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
@@ -344,6 +351,8 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
         ...deps.breachedPasswords,
       }),
       profilePlugin(),
+      // After the other plugins, so it records each request's final result.
+      securityLogPlugin(),
       // Must stay the last plugin.
       nextCookies(),
     ],

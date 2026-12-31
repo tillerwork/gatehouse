@@ -18,6 +18,10 @@ import {
   type Permissions,
 } from "@/lib/permissions";
 import { SIGN_IN_PATH, signInRedirect } from "@/lib/route-protection";
+import {
+  isSecurityEventType,
+  type SecurityEventType,
+} from "@/lib/security-log";
 import { unlinkDecision } from "@/lib/sign-in-methods";
 import { canManageTeams } from "@/lib/teams";
 
@@ -106,6 +110,51 @@ export const listPasskeys = cache(async (): Promise<UserPasskey[]> => {
     .sort(
       (a, b) => (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0),
     );
+});
+
+/**
+ * One entry of the signed-in user's security activity log, as
+ * `/settings/security` shows it (see `security-log.ts`).
+ */
+export type SecurityEvent = {
+  id: string;
+  type: SecurityEventType;
+  /** The sign-in method, provider or which sessions were ended, if any. */
+  detail: string | null;
+  /** The client IP of the request, if known. */
+  ipAddress: string | null;
+  /** A short device summary such as "Firefox on Windows", if known. */
+  device: string | null;
+  createdAt: Date;
+};
+
+/**
+ * The current request's user's last `SECURITY_LOG_LIMIT` security events,
+ * newest first, or `[]` when nobody is signed in. Better Auth's
+ * `/security-events` endpoint (`security-log-plugin.ts`) looks them up for
+ * the session's own user, so a request can never read someone else's log.
+ *
+ * Wrapped in React `cache` like `getSession`. Protected pages still call
+ * `requireSession()` first; this does not redirect.
+ */
+export const listSecurityEvents = cache(async (): Promise<SecurityEvent[]> => {
+  const session = await getSession();
+  if (!session) return [];
+  const rows = await auth.api.listSecurityEvents({ headers: await headers() });
+  return rows.flatMap((row) =>
+    isSecurityEventType(row.type)
+      ? [
+          {
+            id: row.id,
+            type: row.type,
+            detail: row.detail,
+            ipAddress: row.ipAddress,
+            device: row.device,
+            createdAt: new Date(row.createdAt),
+          },
+        ]
+      : [],
+  );
 });
 
 /**

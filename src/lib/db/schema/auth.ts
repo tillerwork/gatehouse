@@ -219,6 +219,22 @@ export const passkey = pgTable(
   ],
 );
 
+export const securityEvent = pgTable(
+  "security_event",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    type: text("type").notNull(),
+    detail: text("detail"),
+    ipAddress: text("ip_address"),
+    device: text("device"),
+    createdAt: timestamp("created_at").notNull(),
+  },
+  (table) => [index("securityEvent_userId_idx").on(table.userId)],
+);
+
 export const rateLimit = pgTable("rate_limit", {
   id: text("id").primaryKey(),
   key: text("key").notNull().unique(),
@@ -234,6 +250,7 @@ export const userRelations = relations(user, ({ many }) => ({
   members: many(member),
   invitations: many(invitation),
   passkeys: many(passkey),
+  securityEvents: many(securityEvent),
 }));
 
 export const sessionRelations = relations(session, ({ one }) => ({
@@ -307,6 +324,13 @@ export const invitationRelations = relations(invitation, ({ one }) => ({
 export const passkeyRelations = relations(passkey, ({ one }) => ({
   user: one(user, {
     fields: [passkey.userId],
+    references: [user.id],
+  }),
+}));
+
+export const securityEventRelations = relations(securityEvent, ({ one }) => ({
+  user: one(user, {
+    fields: [securityEvent.userId],
     references: [user.id],
   }),
 }));

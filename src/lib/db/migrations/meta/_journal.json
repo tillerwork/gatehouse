@@ -57,6 +57,13 @@
       "when": 1798677335838,
       "tag": "0007_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798679648147,
+      "tag": "0008_security_events",
+      "breakpoints": true
     }
   ]
 }

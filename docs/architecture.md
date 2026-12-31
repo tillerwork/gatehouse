@@ -114,11 +114,15 @@ Each one gets its options from a file of its own, so `auth.ts` stays a list.
 | `admin`                        | App-level admins who list, ban and unban users at `/admin`; impersonation is off                                                              | [`src/lib/admin-plugin.ts`](../src/lib/admin-plugin.ts), [`src/lib/admin.ts`](../src/lib/admin.ts)                                                                      |
 | `breachedPasswordPlugin` (app) | Refuses new passwords found in Have I Been Pwned; fails open                                                                                  | [`src/lib/breached-password-plugin.ts`](../src/lib/breached-password-plugin.ts)                                                                                         |
 | `profilePlugin` (app)          | Enforces the profile rules (name length, `https:` avatar) on `/update-user`, whoever sends it                                                 | [`src/lib/profile-plugin.ts`](../src/lib/profile-plugin.ts)                                                                                                             |
+| `securityLogPlugin` (app)      | Records sign-ins and security changes in `security_event` and serves the user's last 50 at `/security-events`; never fails a request          | [`src/lib/security-log-plugin.ts`](../src/lib/security-log-plugin.ts), [`src/lib/security-log.ts`](../src/lib/security-log.ts)                                          |
 | `nextCookies`                  | Lets server actions set auth cookies; must stay last                                                                                          | Better Auth's own                                                                                                                                                       |
 
 "(app)" marks small plugins written in this repo: each is a Better Auth
 plugin with a `before` hook that enforces a rule on the server, so a request
-that skips the UI gets the same answer. One more app rule is a plain
+that skips the UI gets the same answer. `securityLogPlugin` is the
+exception: it only watches (its `before` hooks note who sends the request,
+its `after` hook writes what the request did once it has finished) and adds
+its own table and a read-only endpoint. One more app rule is a plain
 `hooks.before` in `authOptions`: [`src/lib/delete-account-guard.ts`](../src/lib/delete-account-guard.ts)
 makes the password required to delete an account that has one.
 
