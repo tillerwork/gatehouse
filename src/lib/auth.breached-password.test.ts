@@ -10,6 +10,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { authHttp, createVerifiedUser } from "@/lib/auth-http-test-utils";
 import {
   PASSWORD_COMPROMISED,
   PASSWORD_COMPROMISED_MESSAGE,
@@ -18,7 +19,6 @@ import { account, session, user } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
 import { createMemoryMailer } from "@/lib/mail/memory";
 import { RESET_PASSWORD_PATH } from "@/lib/password-reset";
-import { nextTestClientIp } from "@/lib/test-client-ip";
 
 // `server-only` throws outside a React Server environment; Vitest is not one.
 vi.mock("server-only", () => ({}));
@@ -138,18 +138,9 @@ async function post(
   body: unknown,
   cookie?: string,
 ) {
-  const response = await instance.handler(
-    new Request(`${BASE_URL}/api/auth${path}`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: BASE_URL,
-        "x-forwarded-for": nextTestClientIp(),
-        ...(cookie ? { cookie } : {}),
-      },
-      body: JSON.stringify(body),
-    }),
-  );
+  const response = await authHttp(() => instance, BASE_URL).post(path, body, {
+    cookie,
+  });
   const text = await response.text();
   return { status: response.status, text, body: JSON.parse(text) as Json };
 }
@@ -172,17 +163,13 @@ async function userCount(email: string) {
 
 /** A verified email/password user with the password `CLEAN`. */
 async function verifiedUser() {
-  const email = newEmail();
   // Saved with the check off, so the setup does not count as a lookup.
-  await createAuth(db, { mailer }).api.signUpEmail({
-    body: { name: "Grace Hopper", email, password: CLEAN },
-  });
-  await db
-    .update(user)
-    .set({ emailVerified: true })
-    .where(eq(user.email, email));
-  const [row] = await db.select().from(user).where(eq(user.email, email));
-  return { email, id: row.id };
+  const unchecked = createAuth(db, { mailer });
+  return createVerifiedUser(
+    authHttp(() => unchecked, BASE_URL),
+    db,
+    { name: "Grace Hopper", email: newEmail(), password: CLEAN },
+  );
 }
 
 async function signInCookie(email: string, password: string) {
