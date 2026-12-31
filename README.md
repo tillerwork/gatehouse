@@ -37,6 +37,8 @@ the [architecture overview](./docs/architecture.md).
 - Organizations: create, switch, invite by email, accept and decline, and
   leave (the only owner has to hand ownership over first); owners can delete
   an organization after typing its slug
+- Teams inside an organization: owners and admins create, rename and delete
+  teams and choose who is in them; members see the teams they are in
 - Organization roles (owner, admin, member) with an access-control helper
 - Admin page to list, search, ban and unban users
 - Rate limiting on every auth endpoint, secure session cookies and trusted
