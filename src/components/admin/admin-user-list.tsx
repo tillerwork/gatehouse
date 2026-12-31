@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { banUser, unbanUser } from "@/app/admin/actions";
 import { FormError } from "@/components/auth/form-field";
 import {
+  adminUserPath,
   BAN_DURATIONS,
   type BanDuration,
   banLabel,
@@ -39,9 +41,11 @@ export type AdminUserRow = {
 };
 
 /**
- * The admin list of users with their status. Each user other than the
- * admin themselves has a Ban button, which opens a short form for the
- * reason and how long the ban lasts; banned users have an Unban button.
+ * The admin list of users with their status. Each user links to their own
+ * page, which lists their sessions and can sign them out everywhere. Each
+ * user other than the admin themselves has a Ban button, which opens a
+ * short form for the reason and how long the ban lasts; banned users have
+ * an Unban button.
  * Both call server actions that check the admin role again, as does Better
  * Auth; the page re-renders with the new state when they succeed.
  */
@@ -136,6 +140,13 @@ export function AdminUserList({ rows }: { rows: readonly AdminUserRow[] }) {
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={adminUserPath(row.id)}
+                    className={buttonClass}
+                    aria-label={`Sessions of ${label}`}
+                  >
+                    Sessions
+                  </Link>
                   {row.ban.status === "banned" ? (
                     <button
                       type="button"
