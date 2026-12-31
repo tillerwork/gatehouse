@@ -71,6 +71,13 @@
       "when": 1798743072914,
       "tag": "0009_api_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798747486847,
+      "tag": "0010_jwks",
+      "breakpoints": true
     }
   ]
 }
