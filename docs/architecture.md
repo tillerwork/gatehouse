@@ -116,6 +116,7 @@ Each one gets its options from a file of its own, so `auth.ts` stays a list.
 | `profilePlugin` (app)          | Enforces the profile rules (name length, `https:` avatar) on `/update-user`, whoever sends it                                                 | [`src/lib/profile-plugin.ts`](../src/lib/profile-plugin.ts)                                                                                                             |
 | `securityLogPlugin` (app)      | Records sign-ins and security changes in `security_event` and serves the user's last 50 at `/security-events`; never fails a request          | [`src/lib/security-log-plugin.ts`](../src/lib/security-log-plugin.ts), [`src/lib/security-log.ts`](../src/lib/security-log.ts)                                          |
 | `lastLoginMethod`              | Remembers the last sign-in method in a cookie (not the database) so `/sign-in` can mark it "Last used"                                        | [`src/lib/last-login-method-plugin.ts`](../src/lib/last-login-method-plugin.ts), [`src/lib/last-login-method.ts`](../src/lib/last-login-method.ts)                      |
+| `multiSession`                 | Up to 3 accounts signed in in one browser; the user menu switches through server actions, so tokens stay on the server                        | [`src/lib/multi-session.ts`](../src/lib/multi-session.ts), [`src/app/actions/accounts.ts`](../src/app/actions/accounts.ts)                                              |
 | `nextCookies`                  | Lets server actions set auth cookies; must stay last                                                                                          | Better Auth's own                                                                                                                                                       |
 
 "(app)" marks small plugins written in this repo: each is a Better Auth
@@ -129,7 +130,7 @@ makes the password required to delete an account that has one.
 
 The client mirrors the server: [`src/lib/auth-client.ts`](../src/lib/auth-client.ts)
 adds the client half of `twoFactor`, `magicLink`, `passkey`, `username`,
-`organization`, `admin` and `lastLoginMethod`, with the same roles from `permissions.ts` and `admin.ts`.
+`organization`, `admin`, `lastLoginMethod` and `multiSession`, with the same roles from `permissions.ts` and `admin.ts`.
 
 Better Auth's docs for each: [2FA](https://better-auth.com/docs/plugins/2fa),
 [organization](https://better-auth.com/docs/plugins/organization),
