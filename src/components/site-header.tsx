@@ -16,7 +16,7 @@ import { siteConfig } from "@/lib/site";
  * layout stay statically renderable.
  */
 export function SiteHeader() {
-  const { data: session, isPending } = authClient.useSession();
+  const { data: session, isPending, refetch } = authClient.useSession();
 
   return (
     <header className="border-b border-zinc-200 dark:border-zinc-800">
@@ -27,7 +27,11 @@ export function SiteHeader() {
         >
           {siteConfig.name}
         </Link>
-        <HeaderAccount session={session} isPending={isPending} />
+        <HeaderAccount
+          session={session}
+          isPending={isPending}
+          onSessionChange={refetch}
+        />
       </div>
     </header>
   );
@@ -36,16 +40,22 @@ export function SiteHeader() {
 type HeaderAccountProps = {
   session: ReturnType<typeof authClient.useSession>["data"];
   isPending: boolean;
+  /** Refetches the session, after switching to another signed-in account. */
+  onSessionChange?: () => unknown;
 };
 
-function HeaderAccount({ session, isPending }: HeaderAccountProps) {
+function HeaderAccount({
+  session,
+  isPending,
+  onSessionChange,
+}: HeaderAccountProps) {
   if (session?.user) {
     return (
       <div className="flex items-center gap-2">
         <OrganizationSwitcher
           activeOrganizationId={session.session.activeOrganizationId}
         />
-        <UserMenu user={session.user} />
+        <UserMenu user={session.user} onSessionChange={onSessionChange} />
       </div>
     );
   }
