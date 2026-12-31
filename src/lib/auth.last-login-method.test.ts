@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import {
   authHttp,
+  codeSentTo,
   createVerifiedUser,
   linkSentTo,
 } from "@/lib/auth-http-test-utils";
@@ -343,6 +344,28 @@ describe("each sign-in method sets the cookie", () => {
 
     expect(response.status).toBe(302);
     expect(lastUsedCookie(response)?.value).toBe("magic-link");
+  });
+
+  it("emailed code: email-otp, once the code is entered", async () => {
+    const { email } = await createUser(app);
+    const jar = new CookieJar();
+    const requested = await send(
+      app,
+      "POST",
+      "/email-otp/send-verification-otp",
+      jar,
+      { email, type: "sign-in" },
+    );
+    expect(requested.status).toBe(200);
+    expect(lastUsedCookie(requested)).toBeUndefined();
+
+    const response = await send(app, "POST", "/sign-in/email-otp", jar, {
+      email,
+      otp: codeSentTo(mailer, email),
+    });
+
+    expect(response.status).toBe(200);
+    expect(lastUsedCookie(response)?.value).toBe("email-otp");
   });
 
   it("passkey: passkey", async () => {
