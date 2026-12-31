@@ -1,196 +1,160 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AdminSessionRow } from "@/lib/admin";
+import type { AdminSessionRow } from "@/lib/admin-sessions";
 import { AdminUserSessions } from "./admin-user-sessions";
 
-// The real action runs on the server; tests drive its result instead. What
-// it checks is proven in `src/app/admin/actions.sessions.test.ts`.
+// The server action has its own tests against a real database.
 const revokeUserSessions = vi.fn();
 vi.mock("@/app/admin/actions", () => ({
   revokeUserSessions: (...args: unknown[]) => revokeUserSessions(...args),
 }));
+
+const LAPTOP: AdminSessionRow = {
+  id: "s-laptop",
+  device: "Firefox on Windows",
+  createdAt: "2026-12-26T17:30:00.000Z",
+  createdLabel: "Dec 26, 2026, 5:30 PM UTC",
+  lastActiveAt: "2026-12-30T08:05:00.000Z",
+  lastActiveLabel: "Dec 30, 2026, 8:05 AM UTC",
+  expiresAt: "2027-01-06T08:05:00.000Z",
+  expiresLabel: "Jan 6, 2027, 8:05 AM UTC",
+};
+const PHONE: AdminSessionRow = {
+  ...LAPTOP,
+  id: "s-phone",
+  device: "Safari on iOS",
+};
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
 
-const rows: AdminSessionRow[] = [
-  {
-    id: "s-1",
-    device: "Firefox on Windows",
-    createdAt: "2026-12-30T09:15:00.000Z",
-    lastActiveAt: "2027-01-01T10:30:00.000Z",
-    expiresAt: "2027-01-08T12:00:00.000Z",
-    createdLabel: "2026-12-30 09:15 UTC",
-    lastActiveLabel: "2027-01-01 10:30 UTC",
-    expiresLabel: "2027-01-08 12:00 UTC",
-  },
-  {
-    id: "s-2",
-    device: "Safari on iOS",
-    createdAt: "2026-12-31T20:00:00.000Z",
-    lastActiveAt: "2026-12-31T21:00:00.000Z",
-    expiresAt: "2027-01-07T20:00:00.000Z",
-    createdLabel: "2026-12-31 20:00 UTC",
-    lastActiveLabel: "2026-12-31 21:00 UTC",
-    expiresLabel: "2027-01-07 20:00 UTC",
-  },
-];
-
-function setup({
-  list = rows,
-  isYou = false,
-}: { list?: readonly AdminSessionRow[]; isYou?: boolean } = {}) {
+function setup(
+  rows: AdminSessionRow[] = [LAPTOP, PHONE],
+  { canRevoke = true }: { canRevoke?: boolean } = {},
+) {
   const user = userEvent.setup();
   render(
     <AdminUserSessions
-      userId="u-1"
-      userLabel="Grace Hopper"
-      rows={list}
-      isYou={isYou}
+      userId="u-grace"
+      label="Grace Hopper"
+      rows={rows}
+      canRevoke={canRevoke}
     />,
   );
-  return {
-    user,
-    signOutButton: () =>
-      screen.getByRole("button", { name: "Sign out everywhere" }),
-  };
+  return { user };
 }
 
+const signOutButton = () =>
+  screen.getByRole("button", { name: "Sign out everywhere" });
+
 describe("AdminUserSessions", () => {
-  it("lists each session with its device and times", () => {
+  it("lists each session's device and times", () => {
     setup();
 
-    expect(screen.getByRole("heading", { name: "Sessions" })).toBeTruthy();
-    expect(
-      screen.getByText("Signed in on 2 devices or browsers."),
-    ).toBeTruthy();
+    expect(screen.getByText("Signed in on 2 devices.")).toBeTruthy();
     const items = screen.getAllByRole("listitem");
     expect(items).toHaveLength(2);
-    expect(items[0].textContent).toContain("Firefox on Windows");
-    expect(items[0].textContent).toContain("Signed in 2026-12-30 09:15 UTC");
-    expect(items[0].textContent).toContain("Last active 2027-01-01 10:30 UTC");
-    expect(items[0].textContent).toContain("Expires 2027-01-08 12:00 UTC");
-    const times = items[0].querySelectorAll("time");
-    expect([...times].map((time) => time.getAttribute("dateTime"))).toEqual([
-      "2026-12-30T09:15:00.000Z",
-      "2027-01-01T10:30:00.000Z",
-      "2027-01-08T12:00:00.000Z",
-    ]);
+    const laptop = within(items[0]);
+    expect(laptop.getByText("Firefox on Windows")).toBeTruthy();
+    for (const [label, iso] of [
+      [LAPTOP.createdLabel, LAPTOP.createdAt],
+      [LAPTOP.lastActiveLabel, LAPTOP.lastActiveAt],
+      [LAPTOP.expiresLabel, LAPTOP.expiresAt],
+    ]) {
+      expect(laptop.getByText(label).getAttribute("datetime")).toBe(iso);
+    }
   });
 
-  it("says when the user is not signed in anywhere, with no button", () => {
-    setup({ list: [] });
-
-    expect(screen.getByText("Not signed in anywhere.")).toBeTruthy();
-    expect(screen.queryByRole("list")).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Sign out everywhere" }),
-    ).toBeNull();
-  });
-
-  it("offers no button on the admin's own account", () => {
-    setup({ isYou: true });
-
-    expect(screen.getByText(/This is your account/)).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: "Sign out everywhere" }),
-    ).toBeNull();
-  });
-
-  it("asks for confirmation first, and can be cancelled", async () => {
-    const { user, signOutButton } = setup();
+  it("asks for a second click before signing the user out", async () => {
+    const { user } = setup();
 
     await user.click(signOutButton());
 
-    expect(
+    expect(revokeUserSessions).not.toHaveBeenCalled();
+    const confirm = within(
       screen.getByRole("group", {
         name: "Confirm signing Grace Hopper out everywhere",
       }),
-    ).toBeTruthy();
-    expect(revokeUserSessions).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(screen.queryByRole("group")).toBeNull();
-    expect(signOutButton()).toBeTruthy();
-    expect(revokeUserSessions).not.toHaveBeenCalled();
-  });
-
-  it("signs the user out everywhere on confirmation", async () => {
-    revokeUserSessions.mockResolvedValue({ ok: true });
-    const { user, signOutButton } = setup();
-
-    await user.click(signOutButton());
-    await user.click(
-      screen.getByRole("button", { name: "Yes, sign out everywhere" }),
     );
-
-    expect(revokeUserSessions).toHaveBeenCalledWith("u-1");
     expect(
-      await screen.findByText("Grace Hopper is signed out everywhere."),
+      confirm.getByText(
+        "Sign Grace Hopper out of every device? They can sign in again.",
+      ),
     ).toBeTruthy();
-    expect(screen.queryByRole("group")).toBeNull();
+
+    await user.click(confirm.getByRole("button", { name: "Cancel" }));
+
+    expect(revokeUserSessions).not.toHaveBeenCalled();
+    expect(signOutButton()).toBeTruthy();
   });
 
-  it("marks the confirm button busy while it runs", async () => {
-    let resolve!: (value: unknown) => void;
-    revokeUserSessions.mockReturnValue(new Promise((r) => (resolve = r)));
-    const { user, signOutButton } = setup();
+  it("calls the server action with the user's id on confirm", async () => {
+    revokeUserSessions.mockResolvedValue({ ok: true });
+    const { user } = setup();
 
     await user.click(signOutButton());
     await user.click(
       screen.getByRole("button", { name: "Yes, sign out everywhere" }),
     );
 
-    const busy = screen.getByRole("button", { name: "Signing out…" });
-    expect(busy.getAttribute("aria-busy")).toBe("true");
-    expect((busy as HTMLButtonElement).disabled).toBe(true);
-
-    resolve({ ok: true });
-    await waitFor(() =>
-      expect(
-        screen.getByText("Grace Hopper is signed out everywhere."),
-      ).toBeTruthy(),
+    expect(revokeUserSessions).toHaveBeenCalledOnce();
+    expect(revokeUserSessions).toHaveBeenCalledWith("u-grace");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Grace Hopper was signed out everywhere.",
     );
+    expect(screen.queryByRole("group")).toBeNull();
   });
 
-  it("shows the server's refusal", async () => {
+  it("shows the action's refusal", async () => {
     revokeUserSessions.mockResolvedValue({
       ok: false,
       error: "Only admins can do that.",
     });
-    const { user, signOutButton } = setup();
+    const { user } = setup();
 
     await user.click(signOutButton());
     await user.click(
       screen.getByRole("button", { name: "Yes, sign out everywhere" }),
     );
 
-    expect(await screen.findByText("Only admins can do that.")).toBeTruthy();
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Yes, sign out everywhere",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(false);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Only admins can do that.",
+    );
+    expect(screen.getByRole("status").textContent).toBe("");
   });
 
-  it("shows a generic message when the request fails", async () => {
-    revokeUserSessions.mockRejectedValue(new Error("offline"));
-    const { user, signOutButton } = setup();
+  it("shows a generic error when the action throws", async () => {
+    revokeUserSessions.mockRejectedValue(new Error("network down"));
+    const { user } = setup();
 
     await user.click(signOutButton());
     await user.click(
       screen.getByRole("button", { name: "Yes, sign out everywhere" }),
     );
 
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).not.toContain("network down");
+    expect(alert.textContent?.length).toBeGreaterThan(0);
+  });
+
+  it("disables the button when the user has no sessions", () => {
+    setup([]);
+
+    expect(screen.getByText("Not signed in anywhere.")).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
+    expect((signOutButton() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("offers no sign-out on an admin's own page", () => {
+    setup([LAPTOP], { canRevoke: false });
+
     expect(
-      await screen.findByText("Something went wrong. Please try again."),
-    ).toBeTruthy();
+      screen.queryByRole("button", { name: "Sign out everywhere" }),
+    ).toBeNull();
+    expect(screen.getByText(/These are your own sessions/)).toBeTruthy();
   });
 });

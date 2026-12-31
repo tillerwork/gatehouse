@@ -12,7 +12,9 @@ vi.mock("server-only", () => ({}));
  * Proves the admin plugin setup through real HTTP requests to the auth
  * handler on a PGlite database: only the app `admin` role may list or ban
  * users, a banned user is signed out and cannot sign in, unbanning (or the
- * ban expiring) restores access, and impersonation is off for everyone.
+ * ban expiring) restores access, admins can list a user's sessions (never
+ * with their tokens) and end all of them, and impersonation is off for
+ * everyone.
  */
 
 const BASE_URL = "http://localhost:3000";
@@ -319,6 +321,115 @@ describe("unbanning", () => {
     const again = await signIn(grace.email);
     expect(again.status).toBe(200);
     expect(sessionCookie(again)).not.toBe("");
+  });
+});
+
+describe("a user's sessions", () => {
+  function listSessions(by: Person | null, userId: string) {
+    return send("POST", "/admin/list-user-sessions", {
+      cookie: by?.cookie ?? "",
+      body: { userId },
+    });
+  }
+
+  function revokeSessions(by: Person | null, userId: string) {
+    return send("POST", "/admin/revoke-user-sessions", {
+      cookie: by?.cookie ?? "",
+      body: { userId },
+    });
+  }
+
+  async function sessionTokens(userId: string) {
+    const rows = await db
+      .select({ token: sessionTable.token })
+      .from(sessionTable)
+      .where(eq(sessionTable.userId, userId));
+    return rows.map((row) => row.token);
+  }
+
+  it("refuses signed-out requests", async () => {
+    const grace = await person("Grace");
+
+    expect((await listSessions(null, grace.id)).status).toBe(401);
+    expect((await revokeSessions(null, grace.id)).status).toBe(401);
+    expect(await sessionCount(grace.id)).toBe(1);
+  });
+
+  it("refuses a user without the admin role, changing nothing", async () => {
+    const ada = await person("Ada");
+    const grace = await person("Grace");
+
+    const list = await listSessions(ada, grace.id);
+    const revoke = await revokeSessions(ada, grace.id);
+
+    expect(list.status).toBe(403);
+    expect(JSON.stringify(await list.json())).not.toContain(
+      (await sessionTokens(grace.id))[0],
+    );
+    expect(revoke.status).toBe(403);
+    expect(await sessionCount(grace.id)).toBe(1);
+    const check = await send("GET", "/get-session", { cookie: grace.cookie });
+    expect(await check.json()).not.toBeNull();
+  });
+
+  it("lists every session of the user for an admin, without tokens", async () => {
+    const admin = await person("Root", "admin");
+    const grace = await person("Grace");
+    await signIn(grace.email);
+    const tokens = await sessionTokens(grace.id);
+    expect(tokens).toHaveLength(2);
+
+    const response = await listSessions(admin, grace.id);
+
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    const body = JSON.parse(text) as {
+      sessions: Array<Record<string, unknown>>;
+    };
+    expect(body.sessions).toHaveLength(2);
+    for (const session of body.sessions) {
+      expect(session).not.toHaveProperty("token");
+      expect(session).toMatchObject({ userId: grace.id });
+      expect(session).toHaveProperty("expiresAt");
+    }
+    for (const token of tokens) expect(text).not.toContain(token);
+  });
+
+  it("keeps tokens out of the server-side API too", async () => {
+    const admin = await person("Root", "admin");
+    const grace = await person("Grace");
+    const [token] = await sessionTokens(grace.id);
+
+    const result = await auth.api.listUserSessions({
+      headers: new Headers({ cookie: admin.cookie }),
+      body: { userId: grace.id },
+    });
+
+    expect(result.sessions).toHaveLength(1);
+    expect(result.sessions[0]).not.toHaveProperty("token");
+    expect(JSON.stringify(result)).not.toContain(token);
+  });
+
+  it("signs the user out everywhere without banning them", async () => {
+    const admin = await person("Root", "admin");
+    const grace = await person("Grace");
+    const second = sessionCookie(await signIn(grace.email));
+    expect(await sessionCount(grace.id)).toBe(2);
+
+    const response = await revokeSessions(admin, grace.id);
+
+    expect(response.status).toBe(200);
+    expect(await sessionCount(grace.id)).toBe(0);
+    for (const cookie of [grace.cookie, second]) {
+      const check = await send("GET", "/get-session", { cookie });
+      expect(await check.json()).toBeNull();
+    }
+    expect((await userRow(grace.id)).banned).toBe(false);
+    expect((await signIn(grace.email)).status).toBe(200);
+    const adminCheck = await send("GET", "/get-session", {
+      cookie: admin.cookie,
+    });
+    expect(await adminCheck.json()).not.toBeNull();
   });
 });
 

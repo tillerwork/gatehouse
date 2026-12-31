@@ -173,7 +173,7 @@ describe("/admin content", () => {
   it("lists users with their status and Ban / Unban buttons", async () => {
     const tag = crypto.randomUUID().slice(0, 8);
     const admin = await signedIn("admin", `Root ${tag}`);
-    await createTestSession(database(), {
+    const grace = await createTestSession(database(), {
       name: `Grace ${tag}`,
       email: `grace-${tag}@example.test`,
     });
@@ -190,6 +190,7 @@ describe("/admin content", () => {
     const html = renderToStaticMarkup(await page({ q: tag, field: "name" }));
 
     expect(html).toContain("3 users matching “" + tag + "”");
+    expect(html).toContain(`href="/admin/users/${grace.user.id}"`);
     expect(html).toContain(`grace-${tag}@example.test`);
     expect(html).toContain(`aria-label="Ban Grace ${tag}"`);
     expect(html).toContain(`aria-label="Unban Eve ${tag}"`);

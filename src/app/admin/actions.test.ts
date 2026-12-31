@@ -30,8 +30,10 @@ vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3000");
 vi.stubEnv("BETTER_AUTH_SECRET", "admin-actions-test-".padEnd(48, "x"));
 vi.stubEnv("DATABASE_URL", "postgres://app:pw@db.example.test:5432/app");
 
-const { banUser, unbanUser } = await import("./actions");
-const { UnauthorizedError } = await import("@/lib/session");
+const { banUser, revokeUserSessions, unbanUser } = await import("./actions");
+const { getSession, UnauthorizedError } = await import("@/lib/session");
+const { getUserForAdmin, listUserSessionsForAdmin } =
+  await import("@/lib/admin-session");
 const { createTestSession } = await import("@/lib/auth-test-utils");
 
 function database(): TestDb {
@@ -89,6 +91,7 @@ describe("admin actions", () => {
   it.each([
     ["banUser", () => banUser("u-1", "Spam", "7d")],
     ["unbanUser", () => unbanUser("u-1")],
+    ["revokeUserSessions", () => revokeUserSessions("u-1")],
   ])("%s rejects a signed-out request", async (_name, action) => {
     await expect(action()).rejects.toBeInstanceOf(UnauthorizedError);
   });
@@ -221,5 +224,135 @@ describe("admin actions", () => {
         error: "That user no longer exists.",
       });
     });
+  });
+});
+
+async function sessionTokens(userId: string) {
+  const rows = await database()
+    .select({ token: sessionTable.token })
+    .from(sessionTable)
+    .where(eq(sessionTable.userId, userId));
+  return rows.map((row) => row.token);
+}
+
+/** Whether `user`'s session cookie still signs them in. */
+async function stillSignedIn(user: Person): Promise<boolean> {
+  const previous = requestHeaders.current;
+  requestHeaders.current = user.headers;
+  try {
+    return (await getSession()) !== null;
+  } finally {
+    requestHeaders.current = previous;
+  }
+}
+
+describe("signing a user out everywhere", () => {
+  it("is refused to a non-admin, and nothing changes", async () => {
+    const user = await person("user");
+    const target = await person("user");
+    actAs(user);
+
+    expect(await revokeUserSessions(target.id)).toEqual(NOT_ALLOWED);
+    expect(await sessionCount(target.id)).toBe(1);
+    expect(await stillSignedIn(target)).toBe(true);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("ends every session of the user for an admin, without a ban", async () => {
+    const admin = await person("admin");
+    const target = await person("user");
+    const second = await createTestSession(database(), {
+      email: `second-${crypto.randomUUID()}@example.test`,
+    });
+    await database()
+      .update(sessionTable)
+      .set({ userId: target.id })
+      .where(eq(sessionTable.userId, second.user.id));
+    expect(await sessionCount(target.id)).toBe(2);
+    actAs(admin);
+
+    expect(await revokeUserSessions(target.id)).toEqual({ ok: true });
+
+    expect(await sessionCount(target.id)).toBe(0);
+    expect(await stillSignedIn(target)).toBe(false);
+    expect((await userRow(target.id)).banned).toBe(false);
+    expect(await stillSignedIn(admin)).toBe(true);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("does not let an admin sign themselves out here", async () => {
+    const admin = await person("admin");
+    actAs(admin);
+
+    expect(await revokeUserSessions(admin.id)).toEqual({
+      ok: false,
+      error: "Sign out your own devices from your session settings.",
+    });
+    expect(await stillSignedIn(admin)).toBe(true);
+  });
+
+  it("reports a user that does not exist", async () => {
+    actAs(await person("admin"));
+
+    expect(await revokeUserSessions("no-such-user")).toEqual({
+      ok: false,
+      error: "That user no longer exists.",
+    });
+    expect(await revokeUserSessions(42)).toEqual({
+      ok: false,
+      error: "That user no longer exists.",
+    });
+  });
+});
+
+describe("admin session helpers", () => {
+  it("list a user's sessions for an admin without their tokens", async () => {
+    const admin = await person("admin");
+    const target = await person("user");
+    const [token] = await sessionTokens(target.id);
+    actAs(admin);
+
+    const sessions = await listUserSessionsForAdmin(target.id);
+
+    expect(sessions).toHaveLength(1);
+    expect(Object.keys(sessions![0]).sort()).toEqual([
+      "createdAt",
+      "expiresAt",
+      "id",
+      "updatedAt",
+      "userAgent",
+    ]);
+    expect(JSON.stringify(sessions)).not.toContain(token);
+  });
+
+  it("give a non-admin nothing", async () => {
+    const user = await person("user");
+    const target = await person("user");
+    actAs(user);
+
+    expect(await listUserSessionsForAdmin(target.id)).toBeNull();
+    expect(await getUserForAdmin(target.id)).toBeNull();
+  });
+
+  it("look a user up for an admin, and give null for an unknown id", async () => {
+    const admin = await person("admin");
+    const target = await person("user");
+    actAs(admin);
+
+    expect(await getUserForAdmin(target.id)).toMatchObject({
+      id: target.id,
+      role: "user",
+      banned: false,
+    });
+    expect(await getUserForAdmin("no-such-user")).toBeNull();
+  });
+
+  it("throw for a signed-out request", async () => {
+    await expect(listUserSessionsForAdmin("u-1")).rejects.toBeInstanceOf(
+      UnauthorizedError,
+    );
+    await expect(getUserForAdmin("u-1")).rejects.toBeInstanceOf(
+      UnauthorizedError,
+    );
   });
 });
