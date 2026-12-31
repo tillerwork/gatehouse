@@ -3,6 +3,7 @@ import {
   adminClient,
   lastLoginMethodClient,
   magicLinkClient,
+  multiSessionClient,
   organizationClient,
   twoFactorClient,
   usernameClient,
@@ -57,6 +58,12 @@ import { ac, roles } from "@/lib/permissions";
  * `lastLoginMethod` plugin sets (same `cookieName`). `/sign-in` passes the
  * value through `lastUsedSignInOption()` before using it (see
  * `last-login-method.ts`).
+ *
+ * `multiSessionClient` adds `authClient.multiSession.*`. The app does not
+ * use it: those calls carry session tokens, so the user menu lists,
+ * switches and signs out of accounts through server actions instead (see
+ * `multi-session.ts`). `authClient.signOut()` signs out of every account
+ * in the browser.
  */
 export const authClient = createAuthClient({
   plugins: [
@@ -67,5 +74,6 @@ export const authClient = createAuthClient({
     organizationClient({ ac, roles, teams: { enabled: true } }),
     adminClient({ ac: adminAc, roles: adminRoles }),
     lastLoginMethodClient({ cookieName: LAST_LOGIN_METHOD_COOKIE_NAME }),
+    multiSessionClient(),
   ],
 });

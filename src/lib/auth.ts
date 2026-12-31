@@ -7,6 +7,7 @@ import {
   admin,
   lastLoginMethod,
   magicLink,
+  multiSession,
   organization,
   twoFactor,
   username,
@@ -40,6 +41,7 @@ import {
   passwordResetEmail,
   verificationEmail,
 } from "@/lib/mail/templates";
+import { multiSessionPluginOptions } from "@/lib/multi-session";
 import { organizationPluginOptions } from "@/lib/organization-plugin";
 import { passkeyGuardPlugin, passkeyPluginOptions } from "@/lib/passkey-plugin";
 import { passwordPolicy } from "@/lib/password-policy";
@@ -317,6 +319,11 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   can mark it "Last used". Cookie only, nothing in the database; not
  *   `HttpOnly` (the page reads it) but otherwise the session cookie's
  *   attributes. See `last-login-method.ts`.
+ * - `multiSession`: up to 3 accounts stay signed in in one browser, each in
+ *   its own signed `HttpOnly` cookie, and the user menu switches between
+ *   them or signs out of one. Only sessions this browser holds can be
+ *   switched to; signing out signs out of all of them. See
+ *   `multi-session.ts`.
  * - `nextCookies`: lets server actions set auth cookies.
  */
 export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
@@ -364,6 +371,7 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
       // After the plugins that create or refuse sessions, so it only sees
       // a session cookie that is really being set.
       lastLoginMethod(lastLoginMethodPluginOptions()),
+      multiSession(multiSessionPluginOptions),
       // Must stay the last plugin.
       nextCookies(),
     ],
