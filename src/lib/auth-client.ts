@@ -1,6 +1,7 @@
 import { passkeyClient } from "@better-auth/passkey/client";
 import {
   adminClient,
+  emailOTPClient,
   lastLoginMethodClient,
   magicLinkClient,
   multiSessionClient,
@@ -36,6 +37,11 @@ import { ac, roles } from "@/lib/permissions";
  * emailed sign-in link (see `magic-link.ts`). The link itself is opened in
  * the browser, so the client never calls `magicLink.verify`.
  *
+ * `emailOTPClient` adds `authClient.emailOtp.sendVerificationOtp`, which
+ * asks for a sign-in code by email, and `authClient.signIn.emailOtp`, which
+ * signs in with it (see `email-otp.ts`). Only `type: "sign-in"` is
+ * accepted by the server; the plugin's other methods answer 404.
+ *
  * `passkeyClient` adds `authClient.passkey.addPasskey` and
  * `authClient.signIn.passkey`, which run the browser's WebAuthn ceremony
  * and send the answer to the server (see `passkey.ts`), plus
@@ -69,6 +75,7 @@ export const authClient = createAuthClient({
   plugins: [
     twoFactorClient(),
     magicLinkClient(),
+    emailOTPClient(),
     passkeyClient(),
     usernameClient({ displayUsername: false }),
     organizationClient({ ac, roles, teams: { enabled: true } }),

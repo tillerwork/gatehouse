@@ -5,6 +5,7 @@ import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
 import {
   admin,
+  emailOTP,
   lastLoginMethod,
   magicLink,
   multiSession,
@@ -29,6 +30,11 @@ import {
   VERIFICATION_TOKEN_TTL_SECONDS,
   withVerifyEmailCallback,
 } from "@/lib/email-verification";
+import { EMAIL_OTP_DISABLED_PATHS } from "@/lib/email-otp";
+import {
+  emailOtpGuardPlugin,
+  emailOtpPluginOptions,
+} from "@/lib/email-otp-plugin";
 import { env } from "@/lib/env";
 import { lastLoginMethodPluginOptions } from "@/lib/last-login-method-plugin";
 import {
@@ -175,6 +181,11 @@ export type AuthDeps = {
  * `/is-username-available` (from the `username` plugin) is disabled: it
  * would let anyone check usernames one by one without an account. The
  * profile form learns that a name is taken when it saves.
+ *
+ * The email OTP plugin's endpoints for verifying an email, resetting a
+ * password and changing an email by code are disabled too
+ * (`EMAIL_OTP_DISABLED_PATHS`): the app does those with links, and only
+ * sign-in codes are on.
  */
 export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
   const mailer = deps.mailer ?? appMailer;
@@ -240,7 +251,7 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
     rateLimit: rateLimitOptions,
     session: sessionOptions,
     trustedOrigins: env.BETTER_AUTH_TRUSTED_ORIGINS,
-    disabledPaths: [IS_USERNAME_AVAILABLE_PATH],
+    disabledPaths: [IS_USERNAME_AVAILABLE_PATH, ...EMAIL_OTP_DISABLED_PATHS],
     advanced: {
       disableOriginCheck: false,
       disableCSRFCheck: false,
@@ -277,6 +288,16 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   a ban. The flow is in `magic-link.ts`, the options in
  *   `magic-link-plugin.ts`; requests are limited to 3 per 10 minutes per IP
  *   (`rate-limit.ts`).
+ * - `emailOTP`: passwordless sign-in with a 6-digit code sent by email,
+ *   for existing accounts only. The answer is the same for every address;
+ *   a code goes out only to accounts that may use one (not banned, no
+ *   two-factor), works once for 5 minutes, allows 3 wrong tries and is
+ *   stored hashed. Only sign-in codes are on. `emailOtpGuardPlugin` refuses
+ *   other code types and checks again when a code is entered, so it never
+ *   skips the two-factor code; the `admin` plugin refuses banned accounts.
+ *   The flow is in `email-otp.ts`, the options in `email-otp-plugin.ts`;
+ *   asking for a code is limited to 3 per 10 minutes per IP and entering
+ *   one to 3 a minute (`rate-limit.ts`).
  * - `passkey`: users add passkeys (WebAuthn) on `/settings/security` and
  *   sign in with one from `/sign-in`. The relying party ID and origin come
  *   from `BETTER_AUTH_URL`, the authenticator must verify the user, and
@@ -315,10 +336,10 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   `security-log.ts` and `security-log-plugin.ts`.
  * - `lastLoginMethod`: after a successful sign-in, sets the
  *   `gatehouse.last_used_login_method` cookie to the method (`email`,
- *   `username`, `github`, `google`, `magic-link` or `passkey`) so `/sign-in`
- *   can mark it "Last used". Cookie only, nothing in the database; not
- *   `HttpOnly` (the page reads it) but otherwise the session cookie's
- *   attributes. See `last-login-method.ts`.
+ *   `username`, `github`, `google`, `magic-link`, `email-otp` or `passkey`)
+ *   so `/sign-in` can mark it "Last used". Cookie only, nothing in the
+ *   database; not `HttpOnly` (the page reads it) but otherwise the session
+ *   cookie's attributes. See `last-login-method.ts`.
  * - `multiSession`: up to 3 accounts stay signed in in one browser, each in
  *   its own signed `HttpOnly` cookie, and the user menu switches between
  *   them or signs out of one. Only sessions this browser holds can be
@@ -350,6 +371,15 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
       ),
       // Before `admin`, so a banned account's link gets a redirect, not a 403.
       magicLinkGuardPlugin(),
+      emailOTP(
+        emailOtpPluginOptions({
+          baseURL: env.BETTER_AUTH_URL,
+          appName: siteConfig.name,
+          sendEmail: (message, kind, about) =>
+            sendInBackground(mailer, message, kind, about),
+        }),
+      ),
+      emailOtpGuardPlugin(),
       passkey(
         passkeyPluginOptions({
           baseURL: env.BETTER_AUTH_URL,

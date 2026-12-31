@@ -333,3 +333,97 @@ export function magicLinkUnavailableEmail(
 
   return { to, subject, text, html };
 }
+
+export type SignInCodeEmailInput = {
+  to: string;
+  /** The user's display name; may be empty. Escaped in the HTML part. */
+  name: string;
+  /** The one-time code (digits only). */
+  code: string;
+  appName: string;
+  /** How long the code is valid, in seconds; shown in the message. */
+  expiresInSeconds: number;
+};
+
+/**
+ * The "your sign-in code" message, sent when someone asks to sign in with
+ * an emailed code. The code is only in the body, not the subject, so it
+ * does not show on a locked phone's notifications. The message says the
+ * code works once and for how long, and that nobody from the app asks for
+ * it, so it should not be shared. The name is escaped in the HTML; the code
+ * is digits only, but is escaped too.
+ */
+export function signInCodeEmail(input: SignInCodeEmailInput): MailMessage {
+  const { to, name, code, appName, expiresInSeconds } = input;
+  const greeting = name.trim() ? `Hi ${name.trim()},` : "Hi,";
+  const validFor = describeDuration(expiresInSeconds);
+  const subject = `Your ${appName} sign-in code`;
+  const intro = `Someone asked to sign in to your ${appName} account with this email address. Enter this code on the sign-in page:`;
+  const terms = `The code works once, for ${validFor}. Anyone who has it can sign in as you, and ${appName} will never ask you for it, so do not share it.`;
+  const ignore =
+    "If you did not ask for this, you can ignore this email; nobody can sign in without the code.";
+
+  const text = [greeting, "", intro, "", code, "", terms, "", ignore].join(
+    "\n",
+  );
+
+  const html = [
+    `<p>${escapeHtml(greeting)}</p>`,
+    `<p>${escapeHtml(intro)}</p>`,
+    `<p style="font-size:24px;font-weight:600;letter-spacing:4px">${escapeHtml(code)}</p>`,
+    `<p>${escapeHtml(terms)}</p>`,
+    `<p>${ignore}</p>`,
+  ].join("\n");
+
+  return { to, subject, text, html };
+}
+
+export type SignInCodeUnavailableEmailInput = {
+  to: string;
+  /** The user's display name; may be empty. Escaped in the HTML part. */
+  name: string;
+  appName: string;
+  /** Where to sign in with a password instead (the `/sign-in` page). */
+  signInUrl: string;
+};
+
+/**
+ * Sent instead of a sign-in code when the account has two-factor
+ * authentication on: codes do not ask for the second factor, so they are
+ * turned off for it. The answer on the page is the same either way, so this
+ * email is how the owner finds out. It holds no code.
+ */
+export function signInCodeUnavailableEmail(
+  input: SignInCodeUnavailableEmailInput,
+): MailMessage {
+  const { to, name, appName, signInUrl } = input;
+  const greeting = name.trim() ? `Hi ${name.trim()},` : "Hi,";
+  const subject = `Sign in to ${appName} with your password`;
+  const reason = `Someone asked for a sign-in code for your ${appName} account. Your account uses two-factor authentication, so sign-in codes are turned off for it.`;
+  const instead = "Sign in with your password and your authentication code:";
+  const ignore =
+    "If you did not ask for this, you can ignore this email; nothing about your account changed.";
+
+  const text = [
+    greeting,
+    "",
+    reason,
+    "",
+    instead,
+    "",
+    signInUrl,
+    "",
+    ignore,
+  ].join("\n");
+
+  const safeUrl = escapeHtml(signInUrl);
+  const html = [
+    `<p>${escapeHtml(greeting)}</p>`,
+    `<p>${escapeHtml(reason)}</p>`,
+    `<p>${escapeHtml(instead)}</p>`,
+    `<p><a href="${safeUrl}">Sign in</a></p>`,
+    `<p>${ignore}</p>`,
+  ].join("\n");
+
+  return { to, subject, text, html };
+}
