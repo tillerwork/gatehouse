@@ -11,6 +11,7 @@ import {
 } from "vitest";
 import { session, user } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
+import { LAST_LOGIN_METHOD_COOKIE_NAME } from "@/lib/last-login-method";
 import { createMemoryMailer } from "@/lib/mail/memory";
 import {
   COOKIE_PREFIX,
@@ -223,11 +224,23 @@ describe("cookies in production over HTTPS", () => {
 
   it("hardens every cookie set on sign-in without remember me", async () => {
     const { cookies } = await signIn(instance, { rememberMe: false });
+    const authCookies = cookies.filter(
+      (cookie) => cookie.name !== LAST_LOGIN_METHOD_COOKIE_NAME,
+    );
 
-    expect(cookies.map((cookie) => cookie.name).sort()).toEqual(
+    expect(authCookies.map((cookie) => cookie.name).sort()).toEqual(
       [`__Secure-${COOKIE_PREFIX}.dont_remember`, SECURE_SESSION_COOKIE].sort(),
     );
-    for (const cookie of cookies) expectHardened(cookie, { secure: true });
+    for (const cookie of authCookies) expectHardened(cookie, { secure: true });
+    // The "Last used" hint is the one cookie the sign-in page reads, so it is
+    // not HttpOnly; it holds only the method name and is otherwise hardened
+    // like the session cookie (see `last-login-method.ts`).
+    const lastUsed = findCookie(cookies, LAST_LOGIN_METHOD_COOKIE_NAME);
+    expect(lastUsed.value).toBe("email");
+    expect(lastUsed.attributes.has("httponly")).toBe(false);
+    expect(lastUsed.attributes.get("samesite")).toBe("Lax");
+    expect(lastUsed.attributes.get("path")).toBe("/");
+    expect(lastUsed.attributes.has("secure")).toBe(true);
     // Without remember me the session cookie ends with the browser session.
     expect(
       findCookie(cookies, SECURE_SESSION_COOKIE).attributes.has("max-age"),
