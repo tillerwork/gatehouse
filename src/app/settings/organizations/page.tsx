@@ -6,6 +6,7 @@ import { InviteMemberForm } from "@/components/organizations/invite-member-form"
 import { LeaveOrganization } from "@/components/organizations/leave-organization";
 import { MemberList } from "@/components/organizations/member-list";
 import { OrganizationList } from "@/components/organizations/organization-list";
+import { TeamManager } from "@/components/organizations/team-manager";
 import { canDeleteOrganization } from "@/lib/delete-organization";
 import { canInvite } from "@/lib/invitations";
 import { canLeaveOrganization } from "@/lib/leave-organization";
@@ -14,10 +15,12 @@ import { isOwner, memberActions } from "@/lib/permissions";
 import {
   getActiveMembership,
   getActiveOrganizationMembers,
+  getActiveOrganizationTeams,
   getOrganizations,
   requireSession,
 } from "@/lib/session";
 import { siteConfig } from "@/lib/site";
+import { canManageTeams } from "@/lib/teams";
 
 export const metadata: Metadata = {
   title: `Organizations · ${siteConfig.name}`,
@@ -42,6 +45,9 @@ const linkClass =
  * Every member can leave the active organization, except its only owner,
  * who has to hand ownership over first (see `leave-organization.ts`).
  *
+ * Owners and admins manage the active organization's teams; members see
+ * the teams they are in (see `teams.ts`).
+ *
  * Owners also get a danger zone that deletes the active organization once
  * its slug is typed (see `delete-organization.ts`); Better Auth refuses
  * admins and members anyway.
@@ -50,10 +56,11 @@ export default async function OrganizationsSettingsPage() {
   const session = await requireSession({
     callbackURL: ORGANIZATIONS_SETTINGS_PATH,
   });
-  const [organizations, membership, members] = await Promise.all([
+  const [organizations, membership, members, teams] = await Promise.all([
     getOrganizations(),
     getActiveMembership(),
     getActiveOrganizationMembers(),
+    getActiveOrganizationTeams(),
   ]);
   const active = organizations.find((org) => org.active);
   const isActiveMember = !!active && membership?.organizationId === active.id;
@@ -106,6 +113,23 @@ export default async function OrganizationsSettingsPage() {
       />
       {active && memberRows.length > 0 ? (
         <MemberList organizationName={active.name} rows={memberRows} />
+      ) : null}
+      {active && isActiveMember ? (
+        <TeamManager
+          organizationId={active.id}
+          organizationName={active.name}
+          teams={teams.map(({ id, name, members: teamMembers }) => ({
+            id,
+            name,
+            members: teamMembers,
+          }))}
+          people={members.map(({ userId, name, email }) => ({
+            userId,
+            name,
+            email,
+          }))}
+          canManage={canManageTeams(membership.role)}
+        />
       ) : null}
       {inviteTo ? (
         <InviteMemberForm
