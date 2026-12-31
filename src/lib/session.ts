@@ -19,6 +19,7 @@ import {
 } from "@/lib/permissions";
 import { SIGN_IN_PATH, signInRedirect } from "@/lib/route-protection";
 import { unlinkDecision } from "@/lib/sign-in-methods";
+import { canManageTeams } from "@/lib/teams";
 
 /** The signed-in user and their session, as returned by Better Auth. */
 export type Session = typeof auth.$Infer.Session;
@@ -269,6 +270,103 @@ export const getActiveOrganizationMembers = cache(
           Number(isOwner(b.role)) - Number(isOwner(a.role)) ||
           a.createdAt.getTime() - b.createdAt.getTime(),
       );
+  },
+);
+
+/** A team of the active organization, with the members in it. */
+export type OrganizationTeam = {
+  id: string;
+  name: string;
+  createdAt: Date;
+  /** Members of the organization who are in the team, by name. */
+  members: Pick<OrganizationMember, "userId" | "name" | "email">[];
+};
+
+type TeamRow = { id: string; name: string; createdAt: Date | string };
+
+/**
+ * The active organization's teams, oldest first. Owners and admins
+ * (`canManageTeams`) get every team; everyone else only the teams they are
+ * in. Each team lists its members, built from `getActiveOrganizationMembers()`
+ * and Better Auth's `listUserTeams` (managers may read anyone's teams with
+ * `member: ["update"]`; others only their own). Empty when nobody is signed
+ * in, no organization is active or the user is not a member of it.
+ */
+export const getActiveOrganizationTeams = cache(
+  async (): Promise<OrganizationTeam[]> => {
+    const session = await getSession();
+    const organizationId = session?.session.activeOrganizationId;
+    if (!session || !organizationId) return [];
+    const [membership, members] = await Promise.all([
+      getActiveMembership(),
+      getActiveOrganizationMembers(),
+    ]);
+    if (!membership || membership.organizationId !== organizationId) return [];
+    const requestHeaders = await headers();
+    const manager = canManageTeams(membership.role);
+    try {
+      const people = manager
+        ? members
+        : members.filter((row) => row.userId === session.user.id);
+      const teamsByPerson = await Promise.all(
+        people.map(async (person) => ({
+          person,
+          teams: (await auth.api.listUserTeams({
+            headers: requestHeaders,
+            query: { organizationId, userId: person.userId },
+          })) as TeamRow[],
+        })),
+      );
+      const teams = new Map<string, OrganizationTeam>();
+      const visible = manager
+        ? ((await auth.api.listOrganizationTeams({
+            headers: requestHeaders,
+            query: { organizationId },
+          })) as TeamRow[])
+        : teamsByPerson.flatMap(({ teams: own }) => own);
+      for (const row of visible) {
+        teams.set(row.id, {
+          id: row.id,
+          name: row.name,
+          createdAt: new Date(row.createdAt),
+          members: [],
+        });
+      }
+      if (!manager) {
+        // Members may read who else is in their own teams.
+        await Promise.all(
+          [...teams.keys()].map(async (teamId) => {
+            const rows = (await auth.api.listTeamMembers({
+              headers: requestHeaders,
+              query: { teamId },
+            })) as { userId: string }[];
+            const team = teams.get(teamId);
+            for (const { userId } of rows) {
+              const person = members.find((row) => row.userId === userId);
+              if (team && person) team.members.push(person);
+            }
+          }),
+        );
+      } else {
+        for (const { person, teams: own } of teamsByPerson) {
+          for (const row of own) teams.get(row.id)?.members.push(person);
+        }
+      }
+      return [...teams.values()]
+        .map((team) => ({
+          ...team,
+          members: team.members.map(({ userId, name, email }) => ({
+            userId,
+            name,
+            email,
+          })),
+        }))
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    } catch (error) {
+      const status = authErrorStatus(error);
+      if (status !== undefined && status < 500) return [];
+      throw error;
+    }
   },
 );
 
