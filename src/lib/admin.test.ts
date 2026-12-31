@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   ADMIN_PAGE_SIZE,
   adminRoles,
+  adminSessionsSummary,
+  adminUserPath,
   adminUsersURL,
   banDurationSeconds,
   banLabel,
@@ -13,6 +15,7 @@ import {
   MAX_SEARCH_LENGTH,
   pageCount,
   parseAdminUserQuery,
+  toAdminSessionRows,
   validateBanReason,
 } from "./admin";
 
@@ -45,9 +48,27 @@ describe("app roles", () => {
     );
   });
 
+  it("lets admins list a user's sessions and sign them out", () => {
+    expect(
+      adminRoles.admin.authorize({ session: ["list", "revoke"] }).success,
+    ).toBe(true);
+  });
+
+  it("does not let admins delete session rows", () => {
+    expect(adminRoles.admin.authorize({ session: ["delete"] }).success).toBe(
+      false,
+    );
+  });
+
   it("gives plain users no admin permissions", () => {
     expect(adminRoles.user.authorize({ user: ["list"] }).success).toBe(false);
     expect(adminRoles.user.authorize({ user: ["ban"] }).success).toBe(false);
+    expect(adminRoles.user.authorize({ session: ["list"] }).success).toBe(
+      false,
+    );
+    expect(adminRoles.user.authorize({ session: ["revoke"] }).success).toBe(
+      false,
+    );
   });
 
   it("recognises the admin role in a stored role string", () => {
@@ -209,5 +230,90 @@ describe("bans", () => {
     expect(
       formatAdminDate(new Date("2026-01-02T23:30:00Z"), { withTime: true }),
     ).toBe("2026-01-02 23:30 UTC");
+  });
+});
+
+describe("adminUserPath", () => {
+  it("is the user's page under /admin, with the id escaped", () => {
+    expect(adminUserPath("u-1")).toBe("/admin/users/u-1");
+    expect(adminUserPath("a/b?c")).toBe("/admin/users/a%2Fb%3Fc");
+  });
+});
+
+describe("toAdminSessionRows", () => {
+  const now = new Date("2027-01-01T12:00:00Z");
+  const session = (
+    id: string,
+    updatedAt: string,
+    expiresAt = "2027-01-08T12:00:00Z",
+  ) => ({
+    id,
+    userAgent:
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
+    createdAt: new Date("2026-12-30T09:15:00Z"),
+    updatedAt: new Date(updatedAt),
+    expiresAt: new Date(expiresAt),
+  });
+
+  it("shows the device and the times in UTC, never a token", () => {
+    const [row] = toAdminSessionRows(
+      [session("s-1", "2027-01-01T10:30:00Z")],
+      now,
+    );
+
+    expect(row).toEqual({
+      id: "s-1",
+      device: "Firefox on Windows",
+      createdAt: "2026-12-30T09:15:00.000Z",
+      lastActiveAt: "2027-01-01T10:30:00.000Z",
+      expiresAt: "2027-01-08T12:00:00.000Z",
+      createdLabel: "2026-12-30 09:15 UTC",
+      lastActiveLabel: "2027-01-01 10:30 UTC",
+      expiresLabel: "2027-01-08 12:00 UTC",
+    });
+    expect(Object.keys(row)).not.toContain("token");
+  });
+
+  it("leaves out expired sessions", () => {
+    const rows = toAdminSessionRows(
+      [
+        session("live", "2027-01-01T10:00:00Z"),
+        session("gone", "2026-12-20T10:00:00Z", "2026-12-27T10:00:00Z"),
+        session("edge", "2027-01-01T09:00:00Z", "2027-01-01T12:00:00Z"),
+      ],
+      now,
+    );
+
+    expect(rows.map((row) => row.id)).toEqual(["live"]);
+  });
+
+  it("lists the most recently active first", () => {
+    const rows = toAdminSessionRows(
+      [
+        session("old", "2026-12-31T08:00:00Z"),
+        session("new", "2027-01-01T11:00:00Z"),
+        session("mid", "2027-01-01T01:00:00Z"),
+      ],
+      now,
+    );
+
+    expect(rows.map((row) => row.id)).toEqual(["new", "mid", "old"]);
+  });
+
+  it("names an unknown device", () => {
+    const [row] = toAdminSessionRows(
+      [{ ...session("s-1", "2027-01-01T10:00:00Z"), userAgent: null }],
+      now,
+    );
+
+    expect(row.device).toBe("Unknown device");
+  });
+});
+
+describe("adminSessionsSummary", () => {
+  it("counts the sessions", () => {
+    expect(adminSessionsSummary(0)).toBe("Not signed in anywhere.");
+    expect(adminSessionsSummary(1)).toBe("Signed in on 1 device or browser.");
+    expect(adminSessionsSummary(3)).toBe("Signed in on 3 devices or browsers.");
   });
 });
