@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DeleteAccountForm } from "@/components/settings/delete-account-form";
+import { API_KEYS_SETTINGS_PATH } from "@/lib/api-keys";
 import { PROFILE_SETTINGS_PATH } from "@/lib/change-email";
 import { ORGANIZATIONS_SETTINGS_PATH } from "@/lib/organizations";
 import { getLinkedAccounts, requireSession } from "@/lib/session";
@@ -72,6 +73,17 @@ export default async function SettingsPage() {
               <span className="font-medium">Organizations</span>
               <span className="text-sm text-zinc-600 dark:text-zinc-400">
                 Create organizations and switch between them.
+              </span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              href={API_KEYS_SETTINGS_PATH}
+              className="flex flex-col gap-1 rounded-lg border border-zinc-200 p-4 hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:outline-none dark:border-zinc-800 dark:hover:bg-zinc-900"
+            >
+              <span className="font-medium">API keys</span>
+              <span className="text-sm text-zinc-600 dark:text-zinc-400">
+                Create keys for scripts that call this app&apos;s API.
               </span>
             </Link>
           </li>

@@ -1,3 +1,4 @@
+import { apiKeyClient } from "@better-auth/api-key/client";
 import { passkeyClient } from "@better-auth/passkey/client";
 import {
   adminClient,
@@ -65,6 +66,10 @@ import { ac, roles } from "@/lib/permissions";
  * value through `lastUsedSignInOption()` before using it (see
  * `last-login-method.ts`).
  *
+ * `apiKeyClient` adds `authClient.apiKey.*`. `/settings/api-keys` creates
+ * and deletes keys with it (`create` answers with the full key, once); the
+ * page lists them on the server (`listApiKeys()` in `api-key-session.ts`).
+ *
  * `multiSessionClient` adds `authClient.multiSession.*`. The app does not
  * use it: those calls carry session tokens, so the user menu lists,
  * switches and signs out of accounts through server actions instead (see
@@ -82,5 +87,6 @@ export const authClient = createAuthClient({
     adminClient({ ac: adminAc, roles: adminRoles }),
     lastLoginMethodClient({ cookieName: LAST_LOGIN_METHOD_COOKIE_NAME }),
     multiSessionClient(),
+    apiKeyClient(),
   ],
 });
