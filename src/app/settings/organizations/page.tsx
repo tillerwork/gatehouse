@@ -7,12 +7,18 @@ import { LeaveOrganization } from "@/components/organizations/leave-organization
 import { MemberList } from "@/components/organizations/member-list";
 import { OrganizationDetailsForm } from "@/components/organizations/organization-details-form";
 import { OrganizationList } from "@/components/organizations/organization-list";
+import { PendingInvitationList } from "@/components/organizations/pending-invitation-list";
 import { TeamManager } from "@/components/organizations/team-manager";
 import { canDeleteOrganization } from "@/lib/delete-organization";
+import { getActiveOrganizationInvitations } from "@/lib/invitation-session";
 import { canInvite } from "@/lib/invitations";
 import { canLeaveOrganization } from "@/lib/leave-organization";
 import { canEditOrganization } from "@/lib/organization-details";
 import { ORGANIZATIONS_SETTINGS_PATH } from "@/lib/organizations";
+import {
+  canManageInvitations,
+  toPendingInvitationRows,
+} from "@/lib/pending-invitations";
 import { isOwner, memberActions } from "@/lib/permissions";
 import {
   getActiveMembership,
@@ -50,6 +56,10 @@ const linkClass =
  * Owners and admins manage the active organization's teams; members see
  * the teams they are in (see `teams.ts`).
  *
+ * Owners and admins also see the active organization's pending invitations
+ * and can cancel them (see `pending-invitations.ts`); Better Auth lists
+ * them only for those roles and checks the role again on cancel.
+ *
  * Owners and admins can rename the active organization and change its slug
  * (see `organization-details.ts`); Better Auth checks the role again.
  *
@@ -61,12 +71,14 @@ export default async function OrganizationsSettingsPage() {
   const session = await requireSession({
     callbackURL: ORGANIZATIONS_SETTINGS_PATH,
   });
-  const [organizations, membership, members, teams] = await Promise.all([
-    getOrganizations(),
-    getActiveMembership(),
-    getActiveOrganizationMembers(),
-    getActiveOrganizationTeams(),
-  ]);
+  const [organizations, membership, members, teams, invitations] =
+    await Promise.all([
+      getOrganizations(),
+      getActiveMembership(),
+      getActiveOrganizationMembers(),
+      getActiveOrganizationTeams(),
+      getActiveOrganizationInvitations(),
+    ]);
   const active = organizations.find((org) => org.active);
   const isActiveMember = !!active && membership?.organizationId === active.id;
   const inviteTo = isActiveMember && canInvite(membership.role) ? active : null;
@@ -93,6 +105,14 @@ export default async function OrganizationsSettingsPage() {
       role: membership.role,
       ownerCount: members.filter((row) => isOwner(row.role)).length,
     });
+  const invitationRows =
+    isActiveMember && canManageInvitations(membership.role)
+      ? toPendingInvitationRows(invitations, {
+          inviters: new Map(
+            members.map(({ userId, name, email }) => [userId, { name, email }]),
+          ),
+        })
+      : null;
   const editable =
     isActiveMember && canEditOrganization(membership.role) ? active : null;
   const deletable =
@@ -151,6 +171,12 @@ export default async function OrganizationsSettingsPage() {
         <InviteMemberForm
           organizationId={inviteTo.id}
           organizationName={inviteTo.name}
+        />
+      ) : null}
+      {active && invitationRows ? (
+        <PendingInvitationList
+          organizationName={active.name}
+          rows={invitationRows}
         />
       ) : null}
       {active && isActiveMember ? (
