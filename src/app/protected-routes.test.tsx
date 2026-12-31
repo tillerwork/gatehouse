@@ -651,9 +651,12 @@ describe("page content", () => {
     expect(html).toContain("Create an organization");
     // An owner of the active organization can invite people to it.
     expect(html).toContain("Invite people to Globex");
+    // ...and rename it or change its slug, starting from the saved values.
+    expect(html).toContain("Organization details");
+    expect(html).toContain(`value="${orgs[1].slug}"`);
   });
 
-  it("the organizations page hides the invite form from a plain member", async () => {
+  it("the organizations page hides the invite and details forms from a plain member", async () => {
     const login = await createTestSession(database(), {
       email: `mo-${crypto.randomUUID()}@example.test`,
     });
@@ -683,6 +686,7 @@ describe("page content", () => {
 
     expect(html).toContain("Hooli");
     expect(html).not.toContain("Invite people");
+    expect(html).not.toContain("Organization details");
   });
 
   it("the organizations page invites a user without organizations to create one", async () => {
