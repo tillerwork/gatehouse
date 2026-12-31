@@ -1,4 +1,5 @@
 import { authErrorMessage, safeCallbackURL } from "@/lib/auth-validation";
+import { ADD_ACCOUNT_PARAM } from "@/lib/device-accounts";
 
 /**
  * Shared pieces of two-factor authentication (TOTP with backup codes). Pure
@@ -71,11 +72,20 @@ export function twoFactorPluginOptions(issuer: string) {
 /**
  * `/two-factor?callbackURL=<path>`, so the user still ends up where they
  * were going. An unsafe `callbackURL` is dropped (see `safeCallbackURL`).
+ * With `addAccount`, the URL keeps `addAccount=1` so a user adding a second
+ * account in the same browser is let through to the code step (see
+ * `device-accounts.ts`).
  */
-export function twoFactorPageURL(callbackURL: string | null): string {
+export function twoFactorPageURL(
+  callbackURL: string | null,
+  { addAccount = false }: { addAccount?: boolean } = {},
+): string {
+  const params = new URLSearchParams();
   const safe = safeCallbackURL(callbackURL, "");
-  if (!safe) return TWO_FACTOR_PATH;
-  return `${TWO_FACTOR_PATH}?${new URLSearchParams({ callbackURL: safe })}`;
+  if (safe) params.set("callbackURL", safe);
+  if (addAccount) params.set(ADD_ACCOUNT_PARAM, "1");
+  const query = params.toString();
+  return query ? `${TWO_FACTOR_PATH}?${query}` : TWO_FACTOR_PATH;
 }
 
 /** True when a sign-in answer asks for the second factor. */

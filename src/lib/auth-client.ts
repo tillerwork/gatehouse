@@ -59,11 +59,12 @@ import { ac, roles } from "@/lib/permissions";
  * value through `lastUsedSignInOption()` before using it (see
  * `last-login-method.ts`).
  *
- * `multiSessionClient` adds `authClient.multiSession.*`. The app does not
- * use it: those calls carry session tokens, so the user menu lists,
- * switches and signs out of accounts through server actions instead (see
- * `multi-session.ts`). `authClient.signOut()` signs out of every account
- * in the browser.
+ * `multiSessionClient` adds `authClient.multiSession.*` for the server's
+ * `multiSession` plugin. The user menu does not call it: listing would hand
+ * session tokens to the page, so that endpoint is closed over HTTP, and the
+ * menu switches and signs out of accounts through server actions that keep
+ * the tokens on the server (see `device-accounts.ts`). `authClient.signOut`
+ * signs out of every account in this browser.
  */
 export const authClient = createAuthClient({
   plugins: [

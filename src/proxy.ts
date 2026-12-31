@@ -8,9 +8,10 @@ import { COOKIE_PREFIX } from "@/lib/session-policy";
  *
  * Signed-out visitors are sent from `/dashboard`, `/settings`,
  * `/invitations` and `/admin` to `/sign-in?callbackURL=<path>`, and
- * signed-in users skip `/sign-in`, `/sign-up` and `/two-factor`. The rules
- * live in `decideRoute` (`src/lib/route-protection.ts`). `/admin` also
- * needs the app `admin` role, which only the server checks.
+ * signed-in users skip `/sign-in`, `/sign-up` and `/two-factor` (unless
+ * `?addAccount=1` asks to sign in to another account in this browser).
+ * The rules live in `decideRoute` (`src/lib/route-protection.ts`).
+ * `/admin` also needs the app `admin` role, which only the server checks.
  *
  * SECURITY: this check is optimistic. `getSessionCookie` only looks for a
  * Better Auth session cookie; it does not validate it, and anyone can set a

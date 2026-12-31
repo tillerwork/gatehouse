@@ -20,8 +20,8 @@ import {
   type FieldErrors,
   type SignInValues,
 } from "@/lib/auth-validation";
+import { isAddingAccount } from "@/lib/device-accounts";
 import { VERIFY_EMAIL_PATH } from "@/lib/email-verification";
-import { isAddAccountSearch, withAddAccount } from "@/lib/multi-session";
 import { FORGOT_PASSWORD_PATH } from "@/lib/password-reset";
 import { isTwoFactorRedirect, twoFactorPageURL } from "@/lib/two-factor";
 import {
@@ -95,13 +95,10 @@ export function SignInForm() {
       if (isTwoFactorRedirect(data)) {
         // The password was right but 2FA is on: no session yet. The next
         // step asks for the code, then goes on to the same destination.
-        // When adding an account, the code step stays in that mode so the
-        // proxy lets the signed-in user reach it.
-        const codeStep = twoFactorPageURL(callbackURL);
         router.push(
-          isAddAccountSearch(window.location.search)
-            ? withAddAccount(codeStep)
-            : codeStep,
+          twoFactorPageURL(callbackURL, {
+            addAccount: isAddingAccount(window.location.search),
+          }),
         );
         return;
       }

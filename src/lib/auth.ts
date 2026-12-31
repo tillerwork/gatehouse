@@ -35,13 +35,17 @@ import {
   magicLinkGuardPlugin,
   magicLinkPluginOptions,
 } from "@/lib/magic-link-plugin";
+import { LIST_DEVICE_SESSIONS_PATH } from "@/lib/device-accounts";
 import { mailer as appMailer, type Mailer, type MailMessage } from "@/lib/mail";
 import {
   changeEmailEmail,
   passwordResetEmail,
   verificationEmail,
 } from "@/lib/mail/templates";
-import { multiSessionPluginOptions } from "@/lib/multi-session";
+import {
+  multiSessionGuardPlugin,
+  multiSessionPluginOptions,
+} from "@/lib/multi-session-plugin";
 import { organizationPluginOptions } from "@/lib/organization-plugin";
 import { passkeyGuardPlugin, passkeyPluginOptions } from "@/lib/passkey-plugin";
 import { passwordPolicy } from "@/lib/password-policy";
@@ -175,6 +179,12 @@ export type AuthDeps = {
  * `/is-username-available` (from the `username` plugin) is disabled: it
  * would let anyone check usernames one by one without an account. The
  * profile form learns that a name is taken when it saves.
+ *
+ * `/multi-session/list-device-sessions` (from the `multiSession` plugin) is
+ * disabled over HTTP too: it answers with the session tokens of every
+ * account in the browser, which would put them within reach of page
+ * scripts. The server lists the accounts with `auth.api` instead and hands
+ * the menu rows without tokens (`listDeviceAccounts()` in `session.ts`).
  */
 export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
   const mailer = deps.mailer ?? appMailer;
@@ -240,7 +250,7 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
     rateLimit: rateLimitOptions,
     session: sessionOptions,
     trustedOrigins: env.BETTER_AUTH_TRUSTED_ORIGINS,
-    disabledPaths: [IS_USERNAME_AVAILABLE_PATH],
+    disabledPaths: [IS_USERNAME_AVAILABLE_PATH, LIST_DEVICE_SESSIONS_PATH],
     advanced: {
       disableOriginCheck: false,
       disableCSRFCheck: false,
@@ -319,11 +329,11 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   can mark it "Last used". Cookie only, nothing in the database; not
  *   `HttpOnly` (the page reads it) but otherwise the session cookie's
  *   attributes. See `last-login-method.ts`.
- * - `multiSession`: up to 3 accounts stay signed in in one browser, each in
- *   its own signed `HttpOnly` cookie, and the user menu switches between
- *   them or signs out of one. Only sessions this browser holds can be
- *   switched to; signing out signs out of all of them. See
- *   `multi-session.ts`.
+ * - `multiSession`: keeps up to 3 accounts signed in per browser (one
+ *   signed `HttpOnly` cookie each) so the user menu can switch between
+ *   them; switching only accepts sessions this browser holds, and signing
+ *   out signs out of all of them. `multiSessionGuardPlugin` refuses to
+ *   switch to a banned account. See `device-accounts.ts`.
  * - `nextCookies`: lets server actions set auth cookies.
  */
 export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
@@ -371,7 +381,10 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
       // After the plugins that create or refuse sessions, so it only sees
       // a session cookie that is really being set.
       lastLoginMethod(lastLoginMethodPluginOptions()),
-      multiSession(multiSessionPluginOptions),
+      // After the plugins that create or refuse sessions, so it only keeps
+      // a cookie for a session that is really being set.
+      multiSessionGuardPlugin(),
+      multiSession(multiSessionPluginOptions()),
       // Must stay the last plugin.
       nextCookies(),
     ],
