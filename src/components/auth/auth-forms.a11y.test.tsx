@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EmailOtpForm } from "./email-otp-form";
 import { ForgotPasswordForm } from "./forgot-password-form";
 import { MagicLinkForm } from "./magic-link-form";
 import { ResendVerificationForm } from "./resend-verification-form";
@@ -26,7 +27,8 @@ vi.mock("@/lib/auth-client", () => {
   const call = (...args: unknown[]) => request(...args);
   return {
     authClient: {
-      signIn: { email: call, username: call, magicLink: call },
+      signIn: { email: call, username: call, magicLink: call, emailOtp: call },
+      emailOtp: { sendVerificationOtp: call },
       signUp: { email: call },
       requestPasswordReset: call,
       resetPassword: call,
@@ -148,6 +150,16 @@ const forms: FormCase[] = [
       { label: "Email", autocomplete: "email", valid: "person@example.com" },
     ],
     submit: "Email me a sign-in link",
+    pendingLabel: "Sending…",
+    emptyError: "Enter your email address.",
+  },
+  {
+    name: "EmailOtpForm",
+    element: () => <EmailOtpForm />,
+    fields: [
+      { label: "Email", autocomplete: "email", valid: "person@example.com" },
+    ],
+    submit: "Email me a code",
     pendingLabel: "Sending…",
     emptyError: "Enter your email address.",
   },

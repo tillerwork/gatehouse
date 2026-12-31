@@ -48,7 +48,7 @@ describe("parseLastLoginMethod", () => {
     " github",
     "github ",
     "password",
-    "email-otp",
+    "Email-OTP",
     "siwe",
     "<script>alert(1)</script>",
   ])("refuses %j", (value) => {
@@ -62,7 +62,7 @@ describe("signInOptionFor", () => {
     expect(signInOptionFor("username")).toBe("password");
   });
 
-  it.each(["github", "google", "magic-link", "passkey"] as const)(
+  it.each(["github", "google", "magic-link", "email-otp", "passkey"] as const)(
     "keeps %s as its own option",
     (method) => {
       expect(signInOptionFor(method)).toBe(method);

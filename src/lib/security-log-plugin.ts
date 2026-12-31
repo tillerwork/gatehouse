@@ -49,6 +49,7 @@ const SIGN_IN_PATHS: Record<string, SignInMethod | "provider"> = {
   "/sign-in/social": "provider",
   "/callback/:id": "provider",
   "/magic-link/verify": "magic-link",
+  "/sign-in/email-otp": "email-otp",
   "/passkey/verify-authentication": "passkey",
   "/two-factor/verify-totp": "two-factor",
   "/two-factor/verify-backup-code": "backup-code",

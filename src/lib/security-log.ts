@@ -43,6 +43,7 @@ export const SIGN_IN_METHODS = {
   password: "with email and password",
   username: "with username and password",
   "magic-link": "with an email link",
+  "email-otp": "with an emailed code",
   passkey: "with a passkey",
   "two-factor": "with password and authenticator code",
   "backup-code": "with password and backup code",

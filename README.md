@@ -16,6 +16,9 @@ the [architecture overview](./docs/architecture.md).
 - Passwordless sign-in with a one-time email link (magic link) for existing
   accounts; links last 10 minutes and are off for accounts with two-factor
   authentication
+- Passwordless sign-in with a 6-digit code sent by email ("Email me a code")
+  for existing accounts; codes last 5 minutes, work once, allow 3 wrong tries,
+  are stored hashed and are off for accounts with two-factor authentication
 - Profile settings: edit your name and avatar, and change your email address
   (confirmed by a link to the new address)
 - Username sign-in: pick a unique username in profile settings (stored lower
@@ -31,8 +34,8 @@ the [architecture overview](./docs/architecture.md).
   two-factor changes, ended sessions and linked accounts, with the time,
   device and IP address; no token, code or password is ever stored
 - "Last used" label on the sign-in page for the method you signed in with
-  last (email or username and password, GitHub, Google, sign-in link or
-  passkey), remembered in a cookie only, so you don't make a second account
+  last (email or username and password, GitHub, Google, sign-in link,
+  emailed code or passkey), remembered in a cookie only, so you don't make a second account
 - Several accounts in one browser (up to 3): add another from the user menu,
   switch between them, and sign out of one or all; only accounts signed in
   in this browser can be switched to
@@ -144,19 +147,21 @@ environment, by Better Auth. Counters are stored in the `rate_limit` table
 (run `pnpm db:migrate`), so all server instances share them. All limits live
 in [`src/lib/rate-limit.ts`](./src/lib/rate-limit.ts):
 
-| Endpoint                                      | Limit per IP                                   |
-| --------------------------------------------- | ---------------------------------------------- |
-| `/sign-in/email`                              | 5 per minute                                   |
-| `/sign-in/username`                           | 5 per minute                                   |
-| `/sign-up/email`                              | 5 per 10 minutes                               |
-| `/request-password-reset`                     | 3 per 10 minutes                               |
-| `/send-verification-email`                    | 3 per 10 minutes                               |
-| `/sign-in/magic-link`                         | 3 per 10 minutes                               |
-| `/magic-link/verify` (opening a sign-in link) | 5 per minute (the magic link plugin's rule)    |
-| `/change-email`                               | 3 per 10 minutes                               |
-| `/change-password`                            | 3 per minute                                   |
-| other `/sign-in/*` (OAuth)                    | 3 per 10 seconds (Better Auth's built-in rule) |
-| everything else                               | 100 per minute                                 |
+| Endpoint                                       | Limit per IP                                   |
+| ---------------------------------------------- | ---------------------------------------------- |
+| `/sign-in/email`                               | 5 per minute                                   |
+| `/sign-in/username`                            | 5 per minute                                   |
+| `/sign-up/email`                               | 5 per 10 minutes                               |
+| `/request-password-reset`                      | 3 per 10 minutes                               |
+| `/send-verification-email`                     | 3 per 10 minutes                               |
+| `/sign-in/magic-link`                          | 3 per 10 minutes                               |
+| `/magic-link/verify` (opening a sign-in link)  | 5 per minute (the magic link plugin's rule)    |
+| `/email-otp/send-verification-otp`             | 3 per 10 minutes                               |
+| `/sign-in/email-otp` (entering a sign-in code) | 3 per minute                                   |
+| `/change-email`                                | 3 per 10 minutes                               |
+| `/change-password`                             | 3 per minute                                   |
+| other `/sign-in/*` (OAuth)                     | 3 per 10 seconds (Better Auth's built-in rule) |
+| everything else                                | 100 per minute                                 |
 
 Over a limit the API answers `429 Too Many Requests` with an `X-Retry-After`
 header (seconds to wait), and the endpoint does not run, so no email is sent

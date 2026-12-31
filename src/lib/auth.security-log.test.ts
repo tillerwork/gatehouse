@@ -10,6 +10,7 @@ import {
 } from "vitest";
 import {
   authHttp,
+  codeSentTo,
   createVerifiedUser,
   linkSentTo,
 } from "@/lib/auth-http-test-utils";
@@ -337,6 +338,41 @@ describe("sign-in events", () => {
 
     expect(response.status).toBe(302);
     expect(await db.select().from(securityEvent)).toHaveLength(before.length);
+  });
+
+  it("records an emailed code sign-in once the code is entered", async () => {
+    const { email, id } = await createUser();
+    const jar = new CookieJar();
+    await post("/email-otp/send-verification-otp", jar, {
+      email,
+      type: "sign-in",
+    });
+    expect(await eventsOf(id)).toHaveLength(0);
+
+    const response = await post("/sign-in/email-otp", jar, {
+      email,
+      otp: codeSentTo(mailer, email),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await typesOf(id)).toEqual(["sign_in:email-otp"]);
+  });
+
+  it("records nothing for a wrong code", async () => {
+    const { email, id } = await createUser();
+    await post("/email-otp/send-verification-otp", new CookieJar(), {
+      email,
+      type: "sign-in",
+    });
+    const code = codeSentTo(mailer, email);
+
+    const response = await post("/sign-in/email-otp", new CookieJar(), {
+      email,
+      otp: code === "000000" ? "111111" : "000000",
+    });
+
+    expect(response.status).toBe(400);
+    expect(await eventsOf(id)).toHaveLength(0);
   });
 
   it("records a passkey sign-in", async () => {

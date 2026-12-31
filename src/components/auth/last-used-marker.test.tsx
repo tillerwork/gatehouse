@@ -26,6 +26,7 @@ const OPTIONS: SignInOption[] = [
   "github",
   "google",
   "magic-link",
+  "email-otp",
   "passkey",
 ];
 
@@ -57,6 +58,7 @@ describe("LastUsedMarker", () => {
     ["github", "github"],
     ["google", "google"],
     ["magic-link", "magic-link"],
+    ["email-otp", "email-otp"],
     ["passkey", "passkey"],
   ] as const)(
     "marks %s as the %s option, announced with its control",
@@ -94,7 +96,7 @@ describe("LastUsedMarker", () => {
     "github%20",
     "facebook",
     "password",
-    "email-otp",
+    "siwe",
     encodeURIComponent('<img src=x onerror="alert(1)">'),
     encodeURIComponent("Last used by someone else"),
   ])("shows nothing, and never the value, for the cookie %j", (value) => {

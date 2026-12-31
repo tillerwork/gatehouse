@@ -66,6 +66,12 @@ function bodyFor(path: RateLimitedPath, email = newEmail()) {
     case "/sign-in/magic-link":
       // Unknown address: answered 200 like any other, and nothing is sent.
       return { email, callbackURL: "/dashboard" };
+    case "/email-otp/send-verification-otp":
+      // Unknown address: answered 200 like any other, and nothing is sent.
+      return { email, type: "sign-in" };
+    case "/sign-in/email-otp":
+      // No code was asked for: counted, then answered 400, so nobody signs in.
+      return { email, otp: "000000" };
     case "/change-email":
       // Signed out: counted, then answered 401, so no email goes out.
       return { newEmail: email };
@@ -154,16 +160,18 @@ describe("rate limit settings", () => {
     expect(context.rateLimit.storage).toBe("database");
   });
 
-  it("have stricter rules for email and username sign-in, sign-in links, sign-up, reset, verification, email and password changes, account deletion, invitations and passkey sign-in", () => {
+  it("have stricter rules for email and username sign-in, sign-in links and codes, sign-up, reset, verification, email and password changes, account deletion, invitations and passkey sign-in", () => {
     expect(Object.keys(authRateLimitRules).sort()).toEqual([
       "/change-email",
       "/change-password",
       "/delete-user",
+      "/email-otp/send-verification-otp",
       "/organization/invite-member",
       "/passkey/verify-authentication",
       "/request-password-reset",
       "/send-verification-email",
       "/sign-in/email",
+      "/sign-in/email-otp",
       "/sign-in/magic-link",
       "/sign-in/username",
       "/sign-up/email",

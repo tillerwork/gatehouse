@@ -67,6 +67,18 @@ export const authRateLimitRules = {
    */
   "/sign-in/magic-link": { window: 10 * 60, max: 3 },
   /**
+   * Sign-in codes ("Email me a code") also go to any address typed in, so
+   * the same 3 per 10 minutes. Asking again replaces the previous code.
+   */
+  "/email-otp/send-verification-otp": { window: 10 * 60, max: 3 },
+  /**
+   * Entering a sign-in code: 3 tries a minute, as the plugin's own rule.
+   * Each code also allows only 3 wrong tries before it is thrown away (see
+   * `email-otp.ts`), so guessing a 6-digit code does not work from many
+   * IPs either.
+   */
+  "/sign-in/email-otp": { window: 60, max: 3 },
+  /**
    * Passkey sign-in answers: 10 a minute. Each answer needs a fresh
    * challenge and a signature from the user's authenticator, so this mostly
    * stops floods of made-up answers; it still leaves room for a user who
