@@ -9,6 +9,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { authHttp, linkSentTo } from "@/lib/auth-http-test-utils";
 import { session, user } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
 import {
@@ -32,6 +33,7 @@ const PASSWORD = "correct horse battery staple";
 let db: TestDb;
 let auth: ReturnType<typeof createAuth>;
 const mailer = createMemoryMailer();
+const http = authHttp(() => auth, BASE_URL);
 let emailCounter = 0;
 
 /** A fresh address per test, so tests sharing the file's database don't clash. */
@@ -46,20 +48,6 @@ function signUp(email: string, name = "Test Person") {
 
 function signIn(email: string, password: string = PASSWORD) {
   return auth.api.signInEmail({ body: { email, password } });
-}
-
-/** The verification link in the latest email sent to `email`. */
-function linkSentTo(email: string): URL {
-  const message = mailer.latest(email);
-  if (!message) throw new Error(`no email sent to ${email}`);
-  const match = message.text.match(/https?:\/\/\S+/);
-  if (!match) throw new Error("no link in the email");
-  return new URL(match[0]);
-}
-
-/** Opens a link the way a browser would, without following the redirect. */
-function open(link: URL | string) {
-  return auth.handler(new Request(link, { redirect: "manual" }));
 }
 
 async function isVerified(email: string) {
@@ -125,7 +113,7 @@ describe("sign-up", () => {
     expect(message.subject).toBe("Verify your email for Gatehouse");
     expect(message.text).toContain("Hi Ada,");
 
-    const link = linkSentTo(email);
+    const link = linkSentTo(mailer, email);
     expect(link.origin).toBe(BASE_URL);
     expect(link.pathname).toBe("/api/auth/verify-email");
     expect(link.searchParams.get("token")).toEqual(expect.any(String));
@@ -167,7 +155,7 @@ describe("sign-up", () => {
       },
     });
 
-    expect(linkSentTo(email).searchParams.get("callbackURL")).toBe(
+    expect(linkSentTo(mailer, email).searchParams.get("callbackURL")).toBe(
       VERIFY_EMAIL_CALLBACK_URL,
     );
   });
@@ -213,7 +201,7 @@ describe("the verification link", () => {
     const email = newEmail();
     await signUp(email);
 
-    const response = await open(linkSentTo(email));
+    const response = await http.open(linkSentTo(mailer, email));
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(VERIFY_EMAIL_CALLBACK_URL);
@@ -223,7 +211,7 @@ describe("the verification link", () => {
   it("lets the user sign in afterwards", async () => {
     const email = newEmail();
     await signUp(email);
-    await open(linkSentTo(email));
+    await http.open(linkSentTo(mailer, email));
 
     const result = await signIn(email);
 
@@ -235,7 +223,7 @@ describe("the verification link", () => {
     const email = newEmail();
     await signUp(email);
 
-    const response = await open(linkSentTo(email));
+    const response = await http.open(linkSentTo(mailer, email));
 
     expect(response.headers.get("set-cookie")).toBeNull();
     expect(await sessionCount(email)).toBe(0);
@@ -244,7 +232,7 @@ describe("the verification link", () => {
   it("rejects a tampered token and leaves the email unverified", async () => {
     const email = newEmail();
     await signUp(email);
-    const link = linkSentTo(email);
+    const link = linkSentTo(mailer, email);
     const [header, payload, signature] = link.searchParams
       .get("token")!
       .split(".");
@@ -255,7 +243,7 @@ describe("the verification link", () => {
       `${header}.${payload}.${first}${signature.slice(1)}`,
     );
 
-    const response = await open(link);
+    const response = await http.open(link);
 
     expect(response.status).toBe(302);
     const location = new URL(response.headers.get("location")!, BASE_URL);
@@ -269,7 +257,7 @@ describe("the verification link", () => {
     link.searchParams.set("token", "not-a-real-token");
     link.searchParams.set("callbackURL", VERIFY_EMAIL_CALLBACK_URL);
 
-    const response = await open(link);
+    const response = await http.open(link);
 
     const location = new URL(response.headers.get("location")!, BASE_URL);
     expect(location.searchParams.get("error")).toBe("INVALID_TOKEN");
@@ -288,7 +276,7 @@ describe("the verification link", () => {
     link.searchParams.set("token", forged);
     link.searchParams.set("callbackURL", VERIFY_EMAIL_CALLBACK_URL);
 
-    const response = await open(link);
+    const response = await http.open(link);
 
     const location = new URL(response.headers.get("location")!, BASE_URL);
     expect(location.searchParams.get("error")).toBe("INVALID_TOKEN");
@@ -298,11 +286,11 @@ describe("the verification link", () => {
   it("rejects an expired token after one hour", async () => {
     const email = newEmail();
     await signUp(email);
-    const link = linkSentTo(email);
+    const link = linkSentTo(mailer, email);
 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + (VERIFICATION_TOKEN_TTL_SECONDS + 60) * 1000);
-    const response = await open(link);
+    const response = await http.open(link);
     vi.useRealTimers();
 
     expect(response.status).toBe(302);
@@ -316,10 +304,10 @@ describe("the verification link", () => {
   it("refuses to redirect to another site", async () => {
     const email = newEmail();
     await signUp(email);
-    const link = linkSentTo(email);
+    const link = linkSentTo(mailer, email);
     link.searchParams.set("callbackURL", "https://evil.example/phish");
 
-    const response = await open(link);
+    const response = await http.open(link);
 
     expect(response.status).toBe(403);
     expect(response.headers.get("location")).toBeNull();
@@ -337,7 +325,7 @@ describe("resending the email", () => {
 
     expect(result).toEqual({ status: true });
     expect(mailer.messages).toHaveLength(1);
-    await open(linkSentTo(email));
+    await http.open(linkSentTo(mailer, email));
     expect(await isVerified(email)).toBe(true);
   });
 
@@ -353,7 +341,7 @@ describe("resending the email", () => {
   it("answers the same for a verified email and sends nothing", async () => {
     const email = newEmail();
     await signUp(email);
-    await open(linkSentTo(email));
+    await http.open(linkSentTo(mailer, email));
     mailer.clear();
 
     const result = await auth.api.sendVerificationEmail({ body: { email } });

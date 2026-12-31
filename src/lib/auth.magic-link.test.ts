@@ -9,6 +9,12 @@ import {
   it,
   vi,
 } from "vitest";
+import {
+  authHttp,
+  createVerifiedUser,
+  linkSentTo,
+  sessionCookieFrom,
+} from "@/lib/auth-http-test-utils";
 import { account, session, user, verification } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
 import { createMemoryMailer } from "@/lib/mail/memory";
@@ -16,8 +22,6 @@ import {
   MAGIC_LINK_ERROR_PATH,
   MAGIC_LINK_TOKEN_TTL_SECONDS,
 } from "@/lib/magic-link";
-import { SESSION_COOKIE_NAME } from "@/lib/session-policy";
-import { newClientIpHeaders } from "@/lib/test-client-ip";
 
 // `server-only` throws outside a React Server environment; Vitest is not one.
 vi.mock("server-only", () => ({}));
@@ -35,6 +39,7 @@ const SAME_ANSWER = { status: true };
 let db: TestDb;
 let auth: ReturnType<typeof createAuth>;
 const mailer = createMemoryMailer();
+const http = authHttp(() => auth, BASE_URL);
 let emailCounter = 0;
 
 /** A fresh address per test, so tests sharing the file's database don't clash. */
@@ -48,60 +53,17 @@ async function createUser(
   email: string,
   { name = "Test Person", verified = true } = {},
 ) {
-  await auth.api.signUpEmail({ body: { name, email, password: PASSWORD } });
   if (verified) {
-    await db
-      .update(user)
-      .set({ emailVerified: true })
-      .where(eq(user.email, email));
+    await createVerifiedUser(http, db, { name, email, password: PASSWORD });
+  } else {
+    await auth.api.signUpEmail({ body: { name, email, password: PASSWORD } });
   }
   mailer.clear();
 }
 
-/** POSTs JSON to an auth endpoint through the HTTP handler, from a new IP. */
-function post(path: string, body: unknown) {
-  return auth.handler(
-    new Request(`${BASE_URL}/api/auth${path}`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: BASE_URL,
-        ...newClientIpHeaders(),
-      },
-      body: JSON.stringify(body),
-    }),
-  );
-}
-
 /** Asks for a sign-in link the way the sign-in form does. */
 function requestLink(email: string, callbackURL = "/dashboard") {
-  return post("/sign-in/magic-link", { email, callbackURL });
-}
-
-/** Opens a link the way a browser would, without following the redirect. */
-function open(link: URL | string) {
-  return auth.handler(
-    new Request(link, { redirect: "manual", headers: newClientIpHeaders() }),
-  );
-}
-
-/** The sign-in link in the latest email sent to `email`. */
-function linkSentTo(email: string): URL {
-  const message = mailer.latest(email);
-  if (!message) throw new Error(`no email sent to ${email}`);
-  const match = message.text.match(/https?:\/\/\S+/);
-  if (!match) throw new Error("no link in the email");
-  return new URL(match[0]);
-}
-
-/** The session cookie a response sets, as a `cookie` header value, or null. */
-function sessionCookieFrom(response: Response): string | null {
-  for (const cookie of response.headers.getSetCookie()) {
-    const pair = cookie.split(";")[0];
-    const [name, value] = pair.split("=");
-    if (name === SESSION_COOKIE_NAME && value) return pair;
-  }
-  return null;
+  return http.post("/sign-in/magic-link", { email, callbackURL });
 }
 
 async function sessionCount(email: string) {
@@ -170,7 +132,7 @@ describe("asking for a link", () => {
     expect(message.text).toContain("Hi Ada,");
     expect(message.text).toContain("works once, for 10 minutes");
 
-    const link = linkSentTo(email);
+    const link = linkSentTo(mailer, email);
     expect(link.origin).toBe(BASE_URL);
     expect(link.pathname).toBe("/api/auth/magic-link/verify");
     expect(link.searchParams.get("token")).toMatch(/^[A-Za-z]{32}$/);
@@ -262,7 +224,7 @@ describe("asking for a link", () => {
 
     await requestLink(email, "/settings?tab=2");
 
-    expect(linkSentTo(email).searchParams.get("callbackURL")).toBe(
+    expect(linkSentTo(mailer, email).searchParams.get("callbackURL")).toBe(
       "/settings?tab=2",
     );
   });
@@ -273,7 +235,7 @@ describe("asking for a link", () => {
 
     await requestLink(email, `${BASE_URL}/settings`);
 
-    expect(linkSentTo(email).searchParams.get("callbackURL")).toBe(
+    expect(linkSentTo(mailer, email).searchParams.get("callbackURL")).toBe(
       "/dashboard",
     );
   });
@@ -294,7 +256,7 @@ describe("asking for a link", () => {
 
     await requestLink(email);
 
-    const token = linkSentTo(email).searchParams.get("token")!;
+    const token = linkSentTo(mailer, email).searchParams.get("token")!;
     const rows = await db.select().from(verification);
     const stored = rows.filter((row) =>
       row.identifier.startsWith("magic-link:"),
@@ -324,7 +286,7 @@ describe("the link", () => {
     await createUser(email);
     await requestLink(email, "/settings");
 
-    const response = await open(linkSentTo(email));
+    const response = await http.open(linkSentTo(mailer, email));
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(`${BASE_URL}/settings`);
@@ -341,10 +303,10 @@ describe("the link", () => {
     const email = newEmail();
     await createUser(email);
     await requestLink(email);
-    const link = linkSentTo(email);
+    const link = linkSentTo(mailer, email);
 
-    const first = await open(link);
-    const second = await open(link);
+    const first = await http.open(link);
+    const second = await http.open(link);
 
     expect(first.status).toBe(302);
     expect(second.status).toBe(302);
@@ -360,7 +322,7 @@ describe("the link", () => {
     await requestLink(email);
 
     vi.setSystemTime(Date.now() + (MAGIC_LINK_TOKEN_TTL_SECONDS - 5) * 1000);
-    const response = await open(linkSentTo(email));
+    const response = await http.open(linkSentTo(mailer, email));
 
     expect(sessionCookieFrom(response)).not.toBeNull();
   });
@@ -372,7 +334,7 @@ describe("the link", () => {
     await requestLink(email);
 
     vi.setSystemTime(Date.now() + (MAGIC_LINK_TOKEN_TTL_SECONDS + 1) * 1000);
-    const response = await open(linkSentTo(email));
+    const response = await http.open(linkSentTo(mailer, email));
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(errorURL("INVALID_TOKEN"));
@@ -384,14 +346,14 @@ describe("the link", () => {
     const email = newEmail();
     await createUser(email);
     await requestLink(email);
-    const link = linkSentTo(email);
+    const link = linkSentTo(mailer, email);
     const token = link.searchParams.get("token")!;
     link.searchParams.set(
       "token",
       `${token.slice(0, -1)}${token.endsWith("a") ? "b" : "a"}`,
     );
 
-    const response = await open(link);
+    const response = await http.open(link);
 
     expect(response.headers.get("location")).toBe(errorURL("INVALID_TOKEN"));
     expect(sessionCookieFrom(response)).toBeNull();
@@ -402,10 +364,10 @@ describe("the link", () => {
     const email = newEmail();
     await createUser(email);
     await requestLink(email);
-    const link = linkSentTo(email);
+    const link = linkSentTo(mailer, email);
     link.searchParams.set("callbackURL", "https://evil.example/phish");
 
-    const response = await open(link);
+    const response = await http.open(link);
 
     expect(response.status).toBe(403);
     expect(sessionCookieFrom(response)).toBeNull();
@@ -421,7 +383,7 @@ describe("the link", () => {
       .set({ twoFactorEnabled: true })
       .where(eq(user.email, email));
 
-    const response = await open(linkSentTo(email));
+    const response = await http.open(linkSentTo(mailer, email));
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(
@@ -437,7 +399,7 @@ describe("the link", () => {
     await requestLink(email);
     await db.update(user).set({ banned: true }).where(eq(user.email, email));
 
-    const response = await open(linkSentTo(email));
+    const response = await http.open(linkSentTo(mailer, email));
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(errorURL("BANNED_USER"));
@@ -452,7 +414,7 @@ describe("the link", () => {
     await createUser(email, { verified: false });
     await requestLink(email);
 
-    const response = await open(linkSentTo(email));
+    const response = await http.open(linkSentTo(mailer, email));
 
     expect(sessionCookieFrom(response)).not.toBeNull();
     const [row] = await db.select().from(user).where(eq(user.email, email));
@@ -472,7 +434,7 @@ describe("the link", () => {
     await createUser(email);
     await requestLink(email);
 
-    await open(linkSentTo(email));
+    await http.open(linkSentTo(mailer, email));
 
     const result = await auth.api.signInEmail({
       body: { email, password: PASSWORD },

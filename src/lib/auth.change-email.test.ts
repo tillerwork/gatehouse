@@ -9,13 +9,18 @@ import {
   it,
   vi,
 } from "vitest";
+import {
+  authHttp,
+  createVerifiedUser,
+  linkSentTo,
+} from "@/lib/auth-http-test-utils";
 import { CHANGE_EMAIL_CALLBACK_URL } from "@/lib/change-email";
 import { user } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
 import { VERIFICATION_TOKEN_TTL_SECONDS } from "@/lib/email-verification";
 import { createMemoryMailer } from "@/lib/mail/memory";
 import { authRateLimitRules } from "@/lib/rate-limit";
-import { nextTestClientIp, newClientIpHeaders } from "@/lib/test-client-ip";
+import { nextTestClientIp } from "@/lib/test-client-ip";
 
 // `server-only` throws outside a React Server environment; Vitest is not one.
 vi.mock("server-only", () => ({}));
@@ -40,6 +45,7 @@ const PASSWORD = "correct horse battery staple";
 let db: TestDb;
 let auth: ReturnType<typeof createAuth>;
 const mailer = createMemoryMailer();
+const http = authHttp(() => auth, BASE_URL);
 let emailCounter = 0;
 
 beforeAll(async () => {
@@ -86,40 +92,21 @@ class CookieJar {
   }
 }
 
-/** POSTs JSON from the app's own origin, as the browser client does. */
+/** POSTs JSON from the browser holding `jar` (if any). */
 async function post(
   path: string,
   body: unknown,
   jar?: CookieJar,
   ip = nextTestClientIp(),
 ) {
-  const response = await auth.handler(
-    new Request(`${BASE_URL}/api/auth${path}`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: BASE_URL,
-        "x-forwarded-for": ip,
-        ...(jar ? { cookie: jar.header() } : {}),
-      },
-      body: JSON.stringify(body),
-    }),
-  );
+  const response = await http.post(path, body, { cookie: jar?.header(), ip });
   jar?.apply(response);
   return response;
 }
 
 /** Opens a link in the browser holding `jar` (if any), without following redirects. */
 async function open(link: URL | string, jar?: CookieJar) {
-  const response = await auth.handler(
-    new Request(link, {
-      redirect: "manual",
-      headers: {
-        ...newClientIpHeaders(),
-        ...(jar ? { cookie: jar.header() } : {}),
-      },
-    }),
-  );
+  const response = await http.open(link, { cookie: jar?.header() });
   jar?.apply(response);
   return response;
 }
@@ -137,18 +124,16 @@ async function signIn(email: string) {
 
 /** A new verified email/password user, signed in on a new browser. */
 async function signedInUser(name = "Ada") {
-  const email = newEmail();
-  await auth.api.signUpEmail({ body: { name, email, password: PASSWORD } });
+  const { id, email } = await createVerifiedUser(http, db, {
+    name,
+    email: newEmail(),
+    password: PASSWORD,
+  });
   // Sign-up's verification email is sent in the background; let it land and
   // forget it, so each test sees only the mail its own requests send.
   await vi.waitFor(() => expect(mailer.latest(email)).toBeDefined());
   mailer.clear();
-  await db
-    .update(user)
-    .set({ emailVerified: true })
-    .where(eq(user.email, email));
-  const [row] = await db.select().from(user).where(eq(user.email, email));
-  return { id: row.id, email, jar: await signIn(email) };
+  return { id, email, jar: await signIn(email) };
 }
 
 function changeEmail(jar: CookieJar | undefined, newEmail: string) {
@@ -160,15 +145,6 @@ async function userRow(id: string) {
   return row;
 }
 
-/** The link in the latest email sent to `email`. */
-function linkSentTo(email: string): URL {
-  const message = mailer.latest(email);
-  if (!message) throw new Error(`no email sent to ${email}`);
-  const match = message.text.match(/https?:\/\/\S+/);
-  if (!match) throw new Error("no link in the email");
-  return new URL(match[0]);
-}
-
 /** Where a redirect from the auth handler points, as a URL on the app. */
 function locationOf(response: Response) {
   return new URL(response.headers.get("location")!, BASE_URL);
@@ -176,11 +152,7 @@ function locationOf(response: Response) {
 
 /** The signed-in user's email according to the session in `jar`. */
 async function sessionEmail(jar: CookieJar) {
-  const response = await auth.handler(
-    new Request(`${BASE_URL}/api/auth/get-session`, {
-      headers: { cookie: jar.header(), ...newClientIpHeaders() },
-    }),
-  );
+  const response = await http.get("/get-session", { cookie: jar.header() });
   const body = (await response.json()) as { user: { email: string } } | null;
   return body?.user.email ?? null;
 }
@@ -210,7 +182,7 @@ describe("asking to change the email", () => {
     expect(message.text).not.toContain(ada.email);
     expect(message.html).not.toContain(ada.email);
 
-    const link = linkSentTo(target);
+    const link = linkSentTo(mailer, target);
     expect(link.origin).toBe(BASE_URL);
     expect(link.pathname).toBe("/api/auth/verify-email");
     expect(link.searchParams.get("callbackURL")).toBe(
@@ -286,7 +258,7 @@ describe("the change-email link", () => {
     await changeEmail(ada.jar, target);
     await vi.waitFor(() => expect(mailer.latest(target)).toBeDefined());
 
-    const response = await open(linkSentTo(target), ada.jar);
+    const response = await open(linkSentTo(mailer, target), ada.jar);
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(CHANGE_EMAIL_CALLBACK_URL);
@@ -302,7 +274,7 @@ describe("the change-email link", () => {
     const target = newEmail("new");
     await changeEmail(ada.jar, target);
     await vi.waitFor(() => expect(mailer.latest(target)).toBeDefined());
-    await open(linkSentTo(target));
+    await open(linkSentTo(mailer, target));
 
     const result = await auth.api.signInEmail({
       body: { email: target, password: PASSWORD },
@@ -320,7 +292,7 @@ describe("the change-email link", () => {
     await changeEmail(ada.jar, target);
     await vi.waitFor(() => expect(mailer.latest(target)).toBeDefined());
 
-    const response = await open(linkSentTo(target));
+    const response = await open(linkSentTo(mailer, target));
 
     expect(response.status).toBe(302);
     expect(response.headers.get("set-cookie")).toBeNull();
@@ -332,7 +304,7 @@ describe("the change-email link", () => {
     const target = newEmail("new");
     await changeEmail(ada.jar, target);
     await vi.waitFor(() => expect(mailer.latest(target)).toBeDefined());
-    const link = linkSentTo(target);
+    const link = linkSentTo(mailer, target);
     await open(link);
 
     const again = await open(link);
@@ -350,8 +322,8 @@ describe("the change-email link", () => {
     await changeEmail(ada.jar, first);
     await changeEmail(ada.jar, second);
     await vi.waitFor(() => expect(mailer.messages).toHaveLength(2));
-    const firstLink = linkSentTo(first);
-    await open(linkSentTo(second));
+    const firstLink = linkSentTo(mailer, first);
+    await open(linkSentTo(mailer, second));
 
     const stale = await open(firstLink);
 
@@ -364,7 +336,7 @@ describe("the change-email link", () => {
     const target = newEmail("new");
     await changeEmail(ada.jar, target);
     await vi.waitFor(() => expect(mailer.latest(target)).toBeDefined());
-    const link = linkSentTo(target);
+    const link = linkSentTo(mailer, target);
     const [header, payload, signature] = link.searchParams
       .get("token")!
       .split(".");
@@ -414,7 +386,7 @@ describe("the change-email link", () => {
     await changeEmail(ada.jar, target);
     await vi.waitFor(() => expect(mailer.latest(target)).toBeDefined());
 
-    const response = await open(linkSentTo(target), grace.jar);
+    const response = await open(linkSentTo(mailer, target), grace.jar);
 
     expect(locationOf(response).searchParams.get("error")).toBe("INVALID_USER");
     expect((await userRow(ada.id)).email).toBe(ada.email);
@@ -426,7 +398,7 @@ describe("the change-email link", () => {
     const target = newEmail("new");
     await changeEmail(ada.jar, target);
     await vi.waitFor(() => expect(mailer.latest(target)).toBeDefined());
-    const link = linkSentTo(target);
+    const link = linkSentTo(mailer, target);
 
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + (VERIFICATION_TOKEN_TTL_SECONDS + 60) * 1000);
@@ -444,7 +416,7 @@ describe("the change-email link", () => {
     const target = newEmail("new");
     await changeEmail(ada.jar, target);
     await vi.waitFor(() => expect(mailer.latest(target)).toBeDefined());
-    const link = linkSentTo(target);
+    const link = linkSentTo(mailer, target);
     link.searchParams.set("callbackURL", "https://evil.example/phish");
 
     const response = await open(link);
