@@ -80,6 +80,10 @@ export type OrganizationPluginDeps = {
  *   Auth checks them on every organization endpoint, together with its owner
  *   rules: only owners give the owner role, change an owner's role or remove
  *   an owner, and an organization always keeps at least one owner.
+ * - Deleting: only owners (`organization: ["delete"]`). Better Auth removes
+ *   the members, invitations and organization; `afterDeleteOrganization`
+ *   then clears `activeOrganizationId` on every session that still had it.
+ *   The flow is described in `delete-organization.ts`.
  */
 export function organizationPluginOptions(deps: OrganizationPluginDeps) {
   return {
@@ -114,6 +118,18 @@ export function organizationPluginOptions(deps: OrganizationPluginDeps) {
         return {
           data: { ...organization, name: organization.name.trim() },
         };
+      },
+      async afterDeleteOrganization({ organization }, ctx) {
+        // Better Auth clears the active organization only on the session
+        // that sent the delete request. Clear it everywhere else too (other
+        // members, the owner's other devices), so no session keeps pointing
+        // at an organization that no longer exists.
+        if (!ctx) return;
+        await ctx.context.adapter.updateMany({
+          model: "session",
+          where: [{ field: "activeOrganizationId", value: organization.id }],
+          update: { activeOrganizationId: null },
+        });
       },
     },
   } satisfies OrganizationOptions;

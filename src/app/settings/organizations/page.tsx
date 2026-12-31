@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CreateOrganizationForm } from "@/components/organizations/create-organization-form";
+import { DeleteOrganizationForm } from "@/components/organizations/delete-organization-form";
 import { InviteMemberForm } from "@/components/organizations/invite-member-form";
 import { LeaveOrganization } from "@/components/organizations/leave-organization";
 import { MemberList } from "@/components/organizations/member-list";
 import { OrganizationList } from "@/components/organizations/organization-list";
+import { canDeleteOrganization } from "@/lib/delete-organization";
 import { canInvite } from "@/lib/invitations";
 import { canLeaveOrganization } from "@/lib/leave-organization";
 import { ORGANIZATIONS_SETTINGS_PATH } from "@/lib/organizations";
@@ -39,6 +41,10 @@ const linkClass =
  *
  * Every member can leave the active organization, except its only owner,
  * who has to hand ownership over first (see `leave-organization.ts`).
+ *
+ * Owners also get a danger zone that deletes the active organization once
+ * its slug is typed (see `delete-organization.ts`); Better Auth refuses
+ * admins and members anyway.
  */
 export default async function OrganizationsSettingsPage() {
   const session = await requireSession({
@@ -75,6 +81,8 @@ export default async function OrganizationsSettingsPage() {
       role: membership.role,
       ownerCount: members.filter((row) => isOwner(row.role)).length,
     });
+  const deletable =
+    isActiveMember && canDeleteOrganization(membership.role) ? active : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -113,6 +121,13 @@ export default async function OrganizationsSettingsPage() {
         />
       ) : null}
       <CreateOrganizationForm />
+      {deletable ? (
+        <DeleteOrganizationForm
+          organizationId={deletable.id}
+          organizationName={deletable.name}
+          organizationSlug={deletable.slug}
+        />
+      ) : null}
     </div>
   );
 }
