@@ -107,6 +107,8 @@ Each one gets its options from a file of its own, so `auth.ts` stays a list.
 | `organization`                 | Organizations, members, roles, teams and email invitations; the active organization lives on the session                                      | [`src/lib/organization-plugin.ts`](../src/lib/organization-plugin.ts), [`src/lib/permissions.ts`](../src/lib/permissions.ts), [`src/lib/teams.ts`](../src/lib/teams.ts) |
 | `magicLink`                    | Passwordless sign-in by emailed link, for existing accounts only                                                                              | [`src/lib/magic-link-plugin.ts`](../src/lib/magic-link-plugin.ts)                                                                                                       |
 | `magicLinkGuardPlugin` (app)   | Checks again when a link is opened, so a link never skips two-factor or a ban; must stay before `admin`                                       | [`src/lib/magic-link-plugin.ts`](../src/lib/magic-link-plugin.ts)                                                                                                       |
+| `emailOTP`                     | Passwordless sign-in with a 6-digit emailed code, for existing accounts only; only sign-in codes are on                                       | [`src/lib/email-otp-plugin.ts`](../src/lib/email-otp-plugin.ts), [`src/lib/email-otp.ts`](../src/lib/email-otp.ts)                                                      |
+| `emailOtpGuardPlugin` (app)    | Refuses other code types and a code for a two-factor account, so a code never skips two-factor; must stay before `admin`                      | [`src/lib/email-otp-plugin.ts`](../src/lib/email-otp-plugin.ts)                                                                                                         |
 | `passkey`                      | WebAuthn sign-in, with the relying party pinned to `BETTER_AUTH_URL`                                                                          | [`src/lib/passkey-plugin.ts`](../src/lib/passkey-plugin.ts)                                                                                                             |
 | `passkeyGuardPlugin` (app)     | Holds passkey names to 1 to 64 characters                                                                                                     | [`src/lib/passkey-plugin.ts`](../src/lib/passkey-plugin.ts)                                                                                                             |
 | `usernameGuardPlugin` (app)    | Explains a bad username, refuses usernames on sign-up and answers a malformed one at sign-in like an unknown one; must stay before `username` | [`src/lib/username-plugin.ts`](../src/lib/username-plugin.ts)                                                                                                           |
@@ -129,12 +131,13 @@ its own table and a read-only endpoint. One more app rule is a plain
 makes the password required to delete an account that has one.
 
 The client mirrors the server: [`src/lib/auth-client.ts`](../src/lib/auth-client.ts)
-adds the client half of `twoFactor`, `magicLink`, `passkey`, `username`,
+adds the client half of `twoFactor`, `magicLink`, `emailOTP`, `passkey`, `username`,
 `organization`, `admin`, `lastLoginMethod` and `multiSession`, with the same roles from `permissions.ts` and `admin.ts`.
 
 Better Auth's docs for each: [2FA](https://better-auth.com/docs/plugins/2fa),
 [organization](https://better-auth.com/docs/plugins/organization),
 [magic link](https://better-auth.com/docs/plugins/magic-link),
+[email OTP](https://better-auth.com/docs/plugins/email-otp),
 [passkey](https://better-auth.com/docs/plugins/passkey),
 [username](https://better-auth.com/docs/plugins/username),
 [admin](https://better-auth.com/docs/plugins/admin) and
@@ -173,7 +176,7 @@ Every auth email goes through one interface, `Mailer` in
   [setup guide](./setup.md#send-real-email) shows how.
 - [`src/lib/mail/templates.ts`](../src/lib/mail/templates.ts) builds the
   subject, text and HTML of each email (verification, password reset, change
-  email, invitation, magic link).
+  email, invitation, magic link, sign-in code).
 - `auth.ts` sends them without awaiting (`sendInBackground`), so a slow
   provider cannot make a request for a real account measurably slower than
   one for an unknown address. Failures are logged without the body, which
@@ -185,7 +188,7 @@ Every auth email goes through one interface, `Mailer` in
 
 The limits live in [`src/lib/rate-limit.ts`](../src/lib/rate-limit.ts): a
 default for every auth endpoint and stricter rules for sign-in, sign-up,
-password reset, magic links, passkey and username sign-in and the other endpoints
+password reset, magic links, sign-in codes, passkey and username sign-in and the other endpoints
 attackers aim at. `auth.ts` passes them to Better Auth with
 `storage: "database"`, so the counters are rows in the `rate_limit` table
 (migration [`0001_rate_limit.sql`](../src/lib/db/migrations/0001_rate_limit.sql)).
