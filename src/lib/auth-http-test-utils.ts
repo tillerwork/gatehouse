@@ -99,6 +99,19 @@ export function linkSentTo(mailer: MemoryMailer, email: string): URL {
 }
 
 /**
+ * The sign-in code (a line of 6 digits) in the latest email sent to
+ * `email`. Throws a clear error when nothing was sent to that address or
+ * the email has no code.
+ */
+export function codeSentTo(mailer: MemoryMailer, email: string): string {
+  const message = mailer.latest(email);
+  if (!message) throw new Error(`no email sent to ${email}`);
+  const match = message.text.match(/^\d{6}$/m);
+  if (!match) throw new Error(`no code in the latest email to ${email}`);
+  return match[0];
+}
+
+/**
  * The session cookie a response sets, as a `name=value` pair ready for a
  * `cookie` header, or `null` when it sets none (or only clears it).
  */
