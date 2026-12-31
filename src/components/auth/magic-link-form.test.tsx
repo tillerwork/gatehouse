@@ -6,11 +6,14 @@ import { MagicLinkForm } from "./magic-link-form";
 
 // The real client would call the network; tests drive its result instead.
 const signInMagicLink = vi.fn();
+// The cookie value `authClient.getLastUsedLoginMethod()` returns.
+const lastUsed = vi.hoisted(() => ({ value: null as string | null }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     signIn: {
       magicLink: (...args: unknown[]) => signInMagicLink(...args),
     },
+    getLastUsedLoginMethod: () => lastUsed.value,
   },
 }));
 
@@ -19,6 +22,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  lastUsed.value = null;
   cleanup();
   vi.clearAllMocks();
 });
@@ -155,5 +159,26 @@ describe("MagicLinkForm", () => {
     expect(signInMagicLink).toHaveBeenCalledTimes(1);
     resolve({ data: { status: true }, error: null });
     await screen.findByText("Check your inbox");
+  });
+});
+
+describe("MagicLinkForm last used label", () => {
+  it("marks the send button after a sign-in link was used", () => {
+    lastUsed.value = "magic-link";
+    render(<MagicLinkForm />);
+
+    expect(
+      screen.getByRole("button", {
+        name: "Email me a sign-in link",
+        description: "Last used",
+      }),
+    ).toBeTruthy();
+  });
+
+  it.each([null, "email", "magic_link"])("shows no label for %j", (value) => {
+    lastUsed.value = value;
+    render(<MagicLinkForm />);
+
+    expect(screen.queryByText("Last used")).toBeNull();
   });
 });
