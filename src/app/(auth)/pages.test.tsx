@@ -21,7 +21,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
   useSearchParams: () => search,
 }));
-vi.mock("@/lib/auth-client", () => ({ authClient: {} }));
+vi.mock("@/lib/auth-client", () => ({
+  authClient: { getLastUsedLoginMethod: () => null },
+}));
 // The social buttons read env on the server; they have their own tests.
 vi.mock("@/components/auth/social-sign-in", () => ({
   SocialSignIn: () => <div data-testid="social-sign-in" />,

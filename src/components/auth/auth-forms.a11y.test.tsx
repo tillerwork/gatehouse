@@ -32,6 +32,7 @@ vi.mock("@/lib/auth-client", () => {
       resetPassword: call,
       sendVerificationEmail: call,
       twoFactor: { verifyTotp: call, verifyBackupCode: call },
+      getLastUsedLoginMethod: () => null,
     },
   };
 });

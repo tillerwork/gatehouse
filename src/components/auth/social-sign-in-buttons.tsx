@@ -3,6 +3,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { FormError } from "@/components/auth/form-field";
+import { LastUsedMarker } from "@/components/auth/last-used-marker";
 import { authClient } from "@/lib/auth-client";
 import { authErrorMessage, callbackURLFromSearch } from "@/lib/auth-validation";
 import { isMagicLinkError } from "@/lib/magic-link";
@@ -77,17 +78,21 @@ export function SocialSignInButtons({
       <FormError message={message} />
       <div className="flex flex-col gap-2" aria-busy={pending !== null}>
         {providers.map((provider) => (
-          <button
-            key={provider}
-            type="button"
-            disabled={pending !== null}
-            onClick={() => signInWith(provider)}
-            className={socialButtonClass}
-          >
-            {pending === provider
-              ? `Redirecting to ${socialProviderLabels[provider]}…`
-              : `Continue with ${socialProviderLabels[provider]}`}
-          </button>
+          <LastUsedMarker key={provider} option={provider}>
+            {(describedBy) => (
+              <button
+                type="button"
+                disabled={pending !== null}
+                aria-describedby={describedBy}
+                onClick={() => signInWith(provider)}
+                className={socialButtonClass}
+              >
+                {pending === provider
+                  ? `Redirecting to ${socialProviderLabels[provider]}…`
+                  : `Continue with ${socialProviderLabels[provider]}`}
+              </button>
+            )}
+          </LastUsedMarker>
         ))}
       </div>
       <div

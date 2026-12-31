@@ -15,9 +15,12 @@ vi.mock("next/navigation", () => ({
 
 // The real client would call the network and leave the page; tests drive it.
 const signInSocial = vi.fn();
+// The cookie value `authClient.getLastUsedLoginMethod()` returns.
+const lastUsed = vi.hoisted(() => ({ value: null as string | null }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     signIn: { social: (...args: unknown[]) => signInSocial(...args) },
+    getLastUsedLoginMethod: () => lastUsed.value,
   },
 }));
 
@@ -27,6 +30,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  lastUsed.value = null;
   cleanup();
   vi.clearAllMocks();
 });
@@ -262,4 +266,38 @@ describe("oauthErrorMessage", () => {
     );
     expect(oauthErrorMessage("state_mismatch")).not.toContain("state_mismatch");
   });
+});
+
+describe("SocialSignInButtons last used label", () => {
+  it.each([
+    ["github", "Continue with GitHub", "Continue with Google"],
+    ["google", "Continue with Google", "Continue with GitHub"],
+  ])(
+    "marks %s, announced with its button and not the other",
+    (method, marked, other) => {
+      lastUsed.value = method;
+      render(<SocialSignInButtons providers={["github", "google"]} />);
+
+      expect(
+        screen.getByRole("button", { name: marked, description: "Last used" }),
+      ).toBeTruthy();
+      expect(
+        screen
+          .getByRole("button", { name: other })
+          .getAttribute("aria-describedby"),
+      ).toBeNull();
+      expect(screen.getAllByText("Last used")).toHaveLength(1);
+    },
+  );
+
+  it.each([null, "email", "magic-link", "facebook", "<b>github</b>"])(
+    "shows no label on the buttons for %j",
+    (value) => {
+      lastUsed.value = value;
+      render(<SocialSignInButtons providers={["github", "google"]} />);
+
+      expect(screen.queryByText("Last used")).toBeNull();
+      expect(document.body.textContent).not.toContain("<b>");
+    },
+  );
 });

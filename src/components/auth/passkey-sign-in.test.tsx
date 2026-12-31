@@ -10,9 +10,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 // The real client would run WebAuthn and call the network; tests drive its
 // result instead. The server side is proven in `auth.passkey.test.ts`.
 const signInPasskey = vi.fn();
+// The cookie value `authClient.getLastUsedLoginMethod()` returns.
+const lastUsed = vi.hoisted(() => ({ value: null as string | null }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     signIn: { passkey: (...args: unknown[]) => signInPasskey(...args) },
+    getLastUsedLoginMethod: () => lastUsed.value,
   },
 }));
 
@@ -24,6 +27,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  lastUsed.value = null;
   cleanup();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
@@ -133,5 +137,24 @@ describe("PasskeySignIn", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "Something went wrong. Please try again.",
     );
+  });
+});
+
+describe("PasskeySignIn last used label", () => {
+  it("marks the passkey button when a passkey was used last", () => {
+    lastUsed.value = "passkey";
+    render(<PasskeySignIn />);
+
+    expect(
+      screen.getByRole("button", { ...BUTTON, description: "Last used" }),
+    ).toBeTruthy();
+  });
+
+  it.each([null, "email", "Passkey"])("shows no label for %j", (value) => {
+    lastUsed.value = value;
+    render(<PasskeySignIn />);
+
+    expect(screen.getByRole("button", BUTTON)).toBeTruthy();
+    expect(screen.queryByText("Last used")).toBeNull();
   });
 });

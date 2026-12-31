@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { FormError } from "@/components/auth/form-field";
+import { LastUsedMarker } from "@/components/auth/last-used-marker";
 import { usePasskeySupport } from "@/components/auth/use-passkey-support";
 import { authClient } from "@/lib/auth-client";
 import { callbackURLFromSearch } from "@/lib/auth-validation";
@@ -56,14 +57,19 @@ export function PasskeySignIn() {
   return (
     <div className="flex flex-col gap-2">
       <FormError message={error} />
-      <button
-        type="button"
-        className={buttonClass}
-        disabled={pending}
-        onClick={handleClick}
-      >
-        {pending ? "Waiting for your passkey…" : "Sign in with a passkey"}
-      </button>
+      <LastUsedMarker option="passkey">
+        {(describedBy) => (
+          <button
+            type="button"
+            className={buttonClass}
+            disabled={pending}
+            aria-describedby={describedBy}
+            onClick={handleClick}
+          >
+            {pending ? "Waiting for your passkey…" : "Sign in with a passkey"}
+          </button>
+        )}
+      </LastUsedMarker>
       <div
         role="status"
         aria-live="polite"

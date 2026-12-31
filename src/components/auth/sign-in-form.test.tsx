@@ -10,12 +10,15 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 // The real client would call the network; tests drive its result instead.
 const signInEmail = vi.fn();
 const signInUsername = vi.fn();
+// The cookie value `authClient.getLastUsedLoginMethod()` returns.
+const lastUsed = vi.hoisted(() => ({ value: null as string | null }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     signIn: {
       email: (...args: unknown[]) => signInEmail(...args),
       username: (...args: unknown[]) => signInUsername(...args),
     },
+    getLastUsedLoginMethod: () => lastUsed.value,
   },
 }));
 
@@ -24,6 +27,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  lastUsed.value = null;
   cleanup();
   vi.clearAllMocks();
 });
@@ -330,4 +334,36 @@ describe("SignInForm", () => {
       expect(push).toHaveBeenCalledWith("/two-factor?callbackURL=%2Fsettings"),
     );
   });
+});
+
+describe("SignInForm last used label", () => {
+  it.each(["email", "username"])(
+    "marks the sign-in button after a %s sign-in",
+    (method) => {
+      lastUsed.value = method;
+      render(<SignInForm />);
+
+      expect(
+        screen.getByRole("button", {
+          name: "Sign in",
+          description: "Last used",
+        }),
+      ).toBeTruthy();
+    },
+  );
+
+  it.each([null, "github", "magic-link", "e-mail"])(
+    "shows no label for %j",
+    (value) => {
+      lastUsed.value = value;
+      render(<SignInForm />);
+
+      expect(
+        screen
+          .getByRole("button", { name: "Sign in" })
+          .getAttribute("aria-describedby"),
+      ).toBeNull();
+      expect(screen.queryByText("Last used")).toBeNull();
+    },
+  );
 });
