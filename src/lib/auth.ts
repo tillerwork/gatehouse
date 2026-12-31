@@ -1,4 +1,5 @@
 import "server-only";
+import { apiKey } from "@better-auth/api-key";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { passkey } from "@better-auth/passkey";
 import { betterAuth, type BetterAuthOptions } from "better-auth";
@@ -15,6 +16,7 @@ import {
 } from "better-auth/plugins";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { adminPluginOptions } from "@/lib/admin-plugin";
+import { apiKeyGuardPlugin, apiKeyPluginOptions } from "@/lib/api-key-plugin";
 import {
   breachedPasswordPlugin,
   type BreachedPasswordOptions,
@@ -319,6 +321,16 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   user's sessions and blocks sign-in until the ban is lifted or expires.
  *   Impersonation is off. Roles are in `admin.ts`, options in
  *   `admin-plugin.ts`.
+ * - `apiKey` (`@better-auth/api-key`): users create API keys on
+ *   `/settings/api-keys` and send one in the `x-api-key` header to call the
+ *   app's API routes (`GET /api/me`) without a browser session. Keys are
+ *   stored hashed, have a name and an optional expiry, and are shown only
+ *   once. They never stand in for a session on the auth API
+ *   (`enableSessionForAPIKeys` is off), and each key is limited to 60
+ *   requests a minute. `apiKeyGuardPlugin` holds names to the rules in
+ *   `api-keys.ts` and refuses custom prefixes. Options in
+ *   `api-key-plugin.ts`; routes check keys with `withApiKey()` in
+ *   `api-key-session.ts`.
  * - `breachedPasswordPlugin`: new passwords (sign-up, reset, change) that
  *   appear in Have I Been Pwned are refused with 400 `PASSWORD_COMPROMISED`.
  *   Only a 5-character hash prefix leaves the server, and the check fails
@@ -391,6 +403,8 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
       usernameGuardPlugin(),
       username(usernamePluginOptions()),
       admin(adminPluginOptions()),
+      apiKeyGuardPlugin(),
+      apiKey(apiKeyPluginOptions()),
       breachedPasswordPlugin({
         enabled: env.BREACHED_PASSWORD_CHECK,
         ...deps.breachedPasswords,
