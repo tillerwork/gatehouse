@@ -13,6 +13,7 @@ import {
   member as memberTable,
   organization as organizationTable,
   passkey as passkeyTable,
+  securityEvent as securityEventTable,
   session as sessionTable,
   user as userTable,
 } from "@/lib/db/schema";
@@ -481,6 +482,65 @@ describe("page content", () => {
     expect(html).toContain("Delete the passkey Work laptop");
     expect(html).not.toContain("Someone else");
     expect(html).not.toContain("public-key-bytes");
+  });
+
+  it("security settings list the user's recent activity, and only theirs", async () => {
+    const other = await createTestSession(database(), {
+      email: `other-${crypto.randomUUID()}@example.test`,
+    });
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    await database()
+      .insert(securityEventTable)
+      .values([
+        {
+          id: crypto.randomUUID(),
+          userId: login.user.id,
+          type: "sign_in",
+          detail: "passkey",
+          ipAddress: "203.0.113.7",
+          device: "Firefox on Windows",
+          createdAt: new Date("2026-12-28T08:00:00Z"),
+        },
+        {
+          id: crypto.randomUUID(),
+          userId: login.user.id,
+          type: "two_factor_failed",
+          createdAt: new Date("2026-12-29T10:15:00Z"),
+        },
+        {
+          id: crypto.randomUUID(),
+          userId: other.user.id,
+          type: "password_changed",
+          ipAddress: "198.51.100.99",
+          createdAt: new Date("2026-12-29T11:00:00Z"),
+        },
+      ]);
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SecuritySettingsPage());
+
+    expect(html).toContain(">Recent activity</h2>");
+    expect(html).toContain("Signed in with a passkey");
+    expect(html).toContain("Firefox on Windows · 203.0.113.7");
+    expect(html).toContain("Wrong two-factor code entered");
+    expect(html.indexOf("Wrong two-factor code")).toBeLessThan(
+      html.indexOf("Signed in with a passkey"),
+    );
+    expect(html).not.toContain("Password changed");
+    expect(html).not.toContain("198.51.100.99");
+  });
+
+  it("security settings say when there is no activity yet", async () => {
+    const login = await createTestSession(database(), {
+      email: `ada-${crypto.randomUUID()}@example.test`,
+    });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await SecuritySettingsPage());
+
+    expect(html).toContain("No security activity yet.");
   });
 
   it("security settings say when there are no passkeys yet", async () => {
