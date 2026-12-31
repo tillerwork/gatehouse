@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import {
   afterAll,
   afterEach,
@@ -8,7 +8,11 @@ import {
   it,
   vi,
 } from "vitest";
-import { user } from "@/lib/db/schema";
+import {
+  authHttp,
+  createVerifiedUser,
+  linkSentTo,
+} from "@/lib/auth-http-test-utils";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
 import {
   LAST_LOGIN_METHOD_COOKIE_NAME,
@@ -136,13 +140,15 @@ function newEmail(label = "last") {
 
 /** A new verified email/password user (not signed in). */
 async function createUser(app: App, email = newEmail()) {
-  await app.auth.api.signUpEmail({
-    body: { name: "Last User", email, password: PASSWORD },
-  });
-  await db
-    .update(user)
-    .set({ emailVerified: true })
-    .where(eq(user.email, email));
+  await createVerifiedUser(
+    authHttp(() => app.auth, app.baseURL),
+    db,
+    {
+      name: "Last User",
+      email,
+      password: PASSWORD,
+    },
+  );
   return { email };
 }
 
@@ -156,15 +162,6 @@ async function signedInUser(app: App) {
   });
   expect(response.status).toBe(200);
   return { email, jar };
-}
-
-/** The link in the latest email sent to `email`. */
-function linkSentTo(email: string): URL {
-  const message = mailer.latest(email);
-  if (!message) throw new Error(`no email sent to ${email}`);
-  const match = message.text.match(/https?:\/\/\S+/);
-  if (!match) throw new Error("no link in the email");
-  return new URL(match[0]);
 }
 
 function json(data: unknown) {
@@ -337,7 +334,12 @@ describe("each sign-in method sets the cookie", () => {
     expect(requested.status).toBe(200);
     expect(lastUsedCookie(requested)).toBeUndefined();
 
-    const response = await send(app, "GET", linkSentTo(email).toString(), jar);
+    const response = await send(
+      app,
+      "GET",
+      linkSentTo(mailer, email).toString(),
+      jar,
+    );
 
     expect(response.status).toBe(302);
     expect(lastUsedCookie(response)?.value).toBe("magic-link");
@@ -403,7 +405,7 @@ describe("each sign-in method sets the cookie", () => {
       email,
       callbackURL: "/dashboard",
     });
-    await send(app, "GET", linkSentTo(email).toString(), jar);
+    await send(app, "GET", linkSentTo(mailer, email).toString(), jar);
 
     expect(jar.get(LAST_LOGIN_METHOD_COOKIE_NAME)).toBe("magic-link");
   });
