@@ -66,7 +66,8 @@ the [architecture overview](./docs/architecture.md).
 - Teams inside an organization: owners and admins create, rename and delete
   teams and choose who is in them; members see the teams they are in
 - Organization roles (owner, admin, member) with an access-control helper
-- Admin page to list, search, ban and unban users
+- Admin page to list, search, ban and unban users, and to see a user's
+  sessions and sign them out everywhere without banning them
 - Rate limiting on every auth endpoint, secure session cookies and trusted
   origins
 - Pluggable mailer (console in development, captured in tests)

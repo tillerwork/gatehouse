@@ -16,7 +16,10 @@ import {
   username,
 } from "better-auth/plugins";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { adminPluginOptions } from "@/lib/admin-plugin";
+import {
+  adminPluginOptions,
+  adminSessionsGuardPlugin,
+} from "@/lib/admin-plugin";
 import { apiKeyGuardPlugin, apiKeyPluginOptions } from "@/lib/api-key-plugin";
 import {
   breachedPasswordPlugin,
@@ -414,6 +417,7 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
       usernameGuardPlugin(),
       username(usernamePluginOptions()),
       admin(adminPluginOptions()),
+      adminSessionsGuardPlugin(),
       apiKeyGuardPlugin(),
       apiKey(apiKeyPluginOptions()),
       jwt(jwtPluginOptions({ baseURL: env.BETTER_AUTH_URL })),
