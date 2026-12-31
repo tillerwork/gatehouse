@@ -9,6 +9,7 @@ import {
   SubmitButton,
   focusFirstError,
 } from "@/components/auth/form-field";
+import { LastUsedMarker } from "@/components/auth/last-used-marker";
 import { authClient } from "@/lib/auth-client";
 import {
   authErrorMessage,
@@ -150,9 +151,17 @@ export function SignInForm() {
           Forgot your password?
         </Link>
       </p>
-      <SubmitButton pending={pending} pendingLabel="Signing in…">
-        Sign in
-      </SubmitButton>
+      <LastUsedMarker option="password">
+        {(describedBy) => (
+          <SubmitButton
+            pending={pending}
+            pendingLabel="Signing in…"
+            describedBy={describedBy}
+          >
+            Sign in
+          </SubmitButton>
+        )}
+      </LastUsedMarker>
     </form>
   );
 }

@@ -1,6 +1,7 @@
 import { passkeyClient } from "@better-auth/passkey/client";
 import {
   adminClient,
+  lastLoginMethodClient,
   magicLinkClient,
   organizationClient,
   twoFactorClient,
@@ -8,6 +9,7 @@ import {
 } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 import { adminAc, adminRoles } from "@/lib/admin";
+import { LAST_LOGIN_METHOD_COOKIE_NAME } from "@/lib/last-login-method";
 import { ac, roles } from "@/lib/permissions";
 
 /**
@@ -49,6 +51,12 @@ import { ac, roles } from "@/lib/permissions";
  * session user, with the same app roles as the server (`admin.ts`). The
  * admin page itself works through server actions; the client only reads
  * `user.role` to decide whether to show the "Admin" link.
+ *
+ * `lastLoginMethodClient` adds `authClient.getLastUsedLoginMethod()`, which
+ * reads the method of the last sign-in from the cookie the server's
+ * `lastLoginMethod` plugin sets (same `cookieName`). `/sign-in` passes the
+ * value through `lastUsedSignInOption()` before using it (see
+ * `last-login-method.ts`).
  */
 export const authClient = createAuthClient({
   plugins: [
@@ -58,5 +66,6 @@ export const authClient = createAuthClient({
     usernameClient({ displayUsername: false }),
     organizationClient({ ac, roles, teams: { enabled: true } }),
     adminClient({ ac: adminAc, roles: adminRoles }),
+    lastLoginMethodClient({ cookieName: LAST_LOGIN_METHOD_COOKIE_NAME }),
   ],
 });

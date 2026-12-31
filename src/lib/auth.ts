@@ -5,6 +5,7 @@ import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
 import {
   admin,
+  lastLoginMethod,
   magicLink,
   organization,
   twoFactor,
@@ -28,6 +29,7 @@ import {
   withVerifyEmailCallback,
 } from "@/lib/email-verification";
 import { env } from "@/lib/env";
+import { lastLoginMethodPluginOptions } from "@/lib/last-login-method-plugin";
 import {
   magicLinkGuardPlugin,
   magicLinkPluginOptions,
@@ -309,6 +311,12 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   last 50 at `/security-events` for `/settings/security`. Recording never
  *   fails a request, and no token, code or password is stored. See
  *   `security-log.ts` and `security-log-plugin.ts`.
+ * - `lastLoginMethod`: after a successful sign-in, sets the
+ *   `gatehouse.last_used_login_method` cookie to the method (`email`,
+ *   `username`, `github`, `google`, `magic-link` or `passkey`) so `/sign-in`
+ *   can mark it "Last used". Cookie only, nothing in the database; not
+ *   `HttpOnly` (the page reads it) but otherwise the session cookie's
+ *   attributes. See `last-login-method.ts`.
  * - `nextCookies`: lets server actions set auth cookies.
  */
 export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
@@ -353,6 +361,9 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
       profilePlugin(),
       // After the other plugins, so it records each request's final result.
       securityLogPlugin(),
+      // After the plugins that create or refuse sessions, so it only sees
+      // a session cookie that is really being set.
+      lastLoginMethod(lastLoginMethodPluginOptions()),
       // Must stay the last plugin.
       nextCookies(),
     ],

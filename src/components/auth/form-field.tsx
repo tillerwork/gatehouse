@@ -126,6 +126,8 @@ type SubmitButtonProps = {
   pendingLabel: string;
   children: ReactNode;
   className?: string;
+  /** Ids of elements that describe the button, such as a "Last used" badge. */
+  describedBy?: string;
 };
 
 /**
@@ -139,11 +141,13 @@ export function SubmitButton({
   pendingLabel,
   children,
   className = submitButtonClass,
+  describedBy,
 }: SubmitButtonProps) {
   return (
     <button
       type="submit"
       disabled={pending}
+      aria-describedby={describedBy}
       aria-busy={pending || undefined}
       className={className}
     >

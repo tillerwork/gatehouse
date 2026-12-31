@@ -6,6 +6,7 @@ import {
   FormField,
   SubmitButton,
 } from "@/components/auth/form-field";
+import { LastUsedMarker } from "@/components/auth/last-used-marker";
 import { authClient } from "@/lib/auth-client";
 import {
   authErrorMessage,
@@ -95,13 +96,18 @@ export function MagicLinkForm() {
         required
         error={emailError}
       />
-      <SubmitButton
-        pending={pending}
-        pendingLabel="Sending…"
-        className={secondaryButtonClass}
-      >
-        Email me a sign-in link
-      </SubmitButton>
+      <LastUsedMarker option="magic-link">
+        {(describedBy) => (
+          <SubmitButton
+            pending={pending}
+            pendingLabel="Sending…"
+            className={secondaryButtonClass}
+            describedBy={describedBy}
+          >
+            Email me a sign-in link
+          </SubmitButton>
+        )}
+      </LastUsedMarker>
       <div role="status" aria-live="polite">
         {sentTo ? (
           <div className="flex flex-col gap-1 text-sm text-zinc-600 dark:text-zinc-400">
