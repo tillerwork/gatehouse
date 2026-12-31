@@ -67,6 +67,8 @@ describe("auth migrations", () => {
       "passkey",
       "rate_limit",
       "session",
+      "team",
+      "team_member",
       "two_factor",
       "user",
       "verification",
