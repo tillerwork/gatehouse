@@ -6,6 +6,7 @@ import {
   ADMIN_PATH,
   type AdminPermissions,
   type AdminUserQuery,
+  type AdminUserSession,
   listUsersQuery,
 } from "@/lib/admin";
 import { auth } from "@/lib/auth";
@@ -1049,9 +1050,11 @@ export async function listUsersForAdmin(
 }
 
 /**
- * What a ban or unban did: `done`, or why it was refused.
+ * What a ban, unban or "sign out everywhere" did: `done`, or why it was
+ * refused.
  * - `not-found`: no user has that id.
- * - `self`: admins cannot ban themselves.
+ * - `self`: admins cannot ban themselves or sign themselves out from the
+ *   admin area.
  * - `not-allowed`: the user's app role does not allow it.
  */
 export type AdminUserChangeOutcome =
@@ -1113,6 +1116,85 @@ export async function unbanUserAsAdmin(
   if (!session) throw new UnauthorizedError();
   try {
     await auth.api.unbanUser({
+      headers: await headers(),
+      body: { userId },
+    });
+  } catch (error) {
+    return adminErrorOutcome(error);
+  }
+  return "done";
+}
+
+/**
+ * One user for their page in the admin area, or `null` when no user has
+ * that id. Throws `UnauthorizedError` when nobody is signed in; Better
+ * Auth's `getUser` answers 403 to anyone without `user: ["get"]`, which
+ * this rethrows.
+ */
+export async function getUserForAdmin(
+  userId: string,
+): Promise<AdminUser | null> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+  try {
+    const user = await auth.api.getUser({
+      headers: await headers(),
+      query: { id: userId },
+    });
+    return toAdminUser(user as AdminUserRecord);
+  } catch (error) {
+    if (authErrorCode(error) === "USER_NOT_FOUND") return null;
+    throw error;
+  }
+}
+
+/**
+ * A user's sessions for their admin page, as Better Auth's
+ * `listUserSessions` returns them (expired ones included; see
+ * `toAdminSessionRows()` in `admin.ts`). Never holds tokens: the
+ * `adminSessionsGuardPlugin` takes them out of the answer, and only the
+ * fields of `AdminUserSession` are kept. Throws `UnauthorizedError` when
+ * nobody is signed in; Better Auth answers 403 to anyone without
+ * `session: ["list"]`, which this rethrows.
+ */
+export async function listUserSessionsForAdmin(
+  userId: string,
+): Promise<AdminUserSession[]> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+  const { sessions } = await auth.api.listUserSessions({
+    headers: await headers(),
+    body: { userId },
+  });
+  return sessions.map((item) => ({
+    id: item.id,
+    userAgent: item.userAgent ?? null,
+    createdAt: new Date(item.createdAt),
+    updatedAt: new Date(item.updatedAt),
+    expiresAt: new Date(item.expiresAt),
+  }));
+}
+
+/**
+ * Signs a user out everywhere: Better Auth's `revokeUserSessions` deletes
+ * every session they have, so each of their cookies stops working at once.
+ * Unlike a ban, they can sign in again straight away (with their password,
+ * a link or a passkey), which is the point for an account that may be
+ * compromised. Throws `UnauthorizedError` when nobody is signed in.
+ *
+ * Refuses the admin's own account (`self`): ending their own sessions
+ * belongs on `/settings/sessions`. Better Auth allows it only to roles with
+ * `session: ["revoke"]`.
+ */
+export async function revokeUserSessionsAsAdmin(
+  userId: string,
+): Promise<AdminUserChangeOutcome> {
+  const session = await getSession();
+  if (!session) throw new UnauthorizedError();
+  if (userId === session.user.id) return "self";
+  try {
+    await auth.api.getUser({ headers: await headers(), query: { id: userId } });
+    await auth.api.revokeUserSessions({
       headers: await headers(),
       body: { userId },
     });
