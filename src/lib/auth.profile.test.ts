@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { authHttp } from "@/lib/auth-http-test-utils";
 import { user } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
 import {
@@ -9,7 +10,6 @@ import {
 } from "@/lib/profile";
 import { SESSION_COOKIE_NAME } from "@/lib/session-policy";
 import { avatarUrl } from "@/lib/user-display";
-import { newClientIpHeaders } from "@/lib/test-client-ip";
 
 // `server-only` throws outside a React Server environment; Vitest is not one.
 vi.mock("server-only", () => ({}));
@@ -31,6 +31,7 @@ const { createTestSession } = await import("@/lib/auth-test-utils");
 
 let db: TestDb;
 let auth: ReturnType<typeof createAuth>;
+const http = authHttp(() => auth, BASE_URL);
 
 beforeAll(async () => {
   db = await createTestDb();
@@ -58,18 +59,7 @@ async function signedInUser() {
 
 /** POSTs to `/update-user` from the app's origin, as the browser client does. */
 async function updateUser(body: unknown, cookie?: string) {
-  const response = await auth.handler(
-    new Request(`${BASE_URL}/api/auth/update-user`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        origin: BASE_URL,
-        ...newClientIpHeaders(),
-        ...(cookie ? { cookie } : {}),
-      },
-      body: JSON.stringify(body),
-    }),
-  );
+  const response = await http.post("/update-user", body, { cookie });
   return {
     status: response.status,
     body: (await response.json()) as Record<string, unknown> | null,
@@ -158,11 +148,7 @@ describe("saving a valid profile", () => {
       ada.cookie,
     );
 
-    const response = await auth.handler(
-      new Request(`${BASE_URL}/api/auth/get-session`, {
-        headers: { cookie: ada.cookie, ...newClientIpHeaders() },
-      }),
-    );
+    const response = await http.get("/get-session", { cookie: ada.cookie });
     const session = (await response.json()) as {
       user: { name: string; image: string };
     };

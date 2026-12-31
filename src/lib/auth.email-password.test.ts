@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { authHttp, createVerifiedUser } from "@/lib/auth-http-test-utils";
 import { account, user } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
 import { createMemoryMailer } from "@/lib/mail/memory";
@@ -8,7 +9,8 @@ import { passwordPolicy } from "@/lib/password-policy";
 // `server-only` throws outside a React Server environment; Vitest is not one.
 vi.mock("server-only", () => ({}));
 
-vi.stubEnv("BETTER_AUTH_URL", "http://localhost:3000");
+const BASE_URL = "http://localhost:3000";
+vi.stubEnv("BETTER_AUTH_URL", BASE_URL);
 vi.stubEnv("BETTER_AUTH_SECRET", "email-password-test-secret-".padEnd(48, "x"));
 vi.stubEnv("DATABASE_URL", "postgres://app:pw@db.example.test:5432/app");
 
@@ -18,6 +20,7 @@ const GOOD_PASSWORD = "correct horse battery staple";
 
 let db: TestDb;
 let auth: ReturnType<typeof createAuth>;
+const http = authHttp(() => auth, BASE_URL);
 let emailCounter = 0;
 const mailer = createMemoryMailer();
 
@@ -34,20 +37,11 @@ function signUp(email: string, password: string = GOOD_PASSWORD) {
 }
 
 /**
- * Marks the address verified directly in the database. Sign-in requires a
- * verified email; the verification flow itself is tested in
- * `auth.email-verification.test.ts`.
+ * Saves a user with a verified address. Sign-in requires a verified email;
+ * the verification flow itself is tested in `auth.email-verification.test.ts`.
  */
-async function markVerified(email: string) {
-  await db
-    .update(user)
-    .set({ emailVerified: true })
-    .where(eq(user.email, email));
-}
-
 async function signUpVerified(email: string, password: string = GOOD_PASSWORD) {
-  await signUp(email, password);
-  await markVerified(email);
+  await createVerifiedUser(http, db, { email, password });
 }
 
 function signIn(email: string, password: string) {

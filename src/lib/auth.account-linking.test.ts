@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { authHttp } from "@/lib/auth-http-test-utils";
 import { account as accountTable } from "@/lib/db/schema";
 import { createTestDb, type TestDb } from "@/lib/db/test-utils";
 
@@ -24,6 +25,7 @@ const { createTestSession } = await import("./auth-test-utils");
 
 let db: TestDb;
 let auth: ReturnType<typeof createAuth>;
+const http = authHttp(() => auth, baseURL);
 
 beforeAll(async () => {
   db = await createTestDb();
@@ -37,16 +39,7 @@ afterAll(async () => {
 
 /** POSTs JSON to an auth endpoint the way the browser client does. */
 function post(path: string, body: unknown, headers?: Headers) {
-  const requestHeaders = new Headers(headers);
-  requestHeaders.set("content-type", "application/json");
-  requestHeaders.set("origin", baseURL);
-  return auth.handler(
-    new Request(`${baseURL}/api/auth${path}`, {
-      method: "POST",
-      headers: requestHeaders,
-      body: JSON.stringify(body),
-    }),
-  );
+  return http.post(path, body, { headers });
 }
 
 async function signedInUser() {
