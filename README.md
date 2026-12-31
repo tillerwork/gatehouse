@@ -114,6 +114,12 @@ database: every environment variable, creating the GitHub OAuth app and the
 Google OAuth client, running migrations, and a production checklist (secure
 cookies, trusted origins, rate-limit storage, a real mail provider).
 
+Something not working? [docs/troubleshooting.md](./docs/troubleshooting.md)
+has the symptom, cause and fix for the problems people hit most: invalid
+environment variables, OAuth redirect URI mismatches, 403 and 429 answers,
+missing emails and session cookies, unapplied migrations and sign-in links
+for two-factor accounts.
+
 ## Scripts
 
 | Command              | What it does                                                                                |
