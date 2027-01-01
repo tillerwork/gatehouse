@@ -7,7 +7,7 @@ import { COOKIE_PREFIX } from "@/lib/session-policy";
  * Optimistic route protection (Next.js 16 `proxy.ts`, formerly middleware).
  *
  * Signed-out visitors are sent from `/dashboard`, `/settings`,
- * `/invitations` and `/admin` to `/sign-in?callbackURL=<path>`, and
+ * `/invitations`, `/admin` and `/device` to `/sign-in?callbackURL=<path>`, and
  * signed-in users skip `/sign-in`, `/sign-up` and `/two-factor`. The rules
  * live in `decideRoute` (`src/lib/route-protection.ts`). `/admin` also
  * needs the app `admin` role, which only the server checks.
@@ -41,6 +41,7 @@ export const config = {
     "/settings/:path*",
     "/invitations/:path*",
     "/admin/:path*",
+    "/device/:path*",
     "/sign-in",
     "/sign-up",
     "/two-factor",
