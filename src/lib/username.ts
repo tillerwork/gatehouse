@@ -1,3 +1,4 @@
+import { flowErrorMessage, type AuthClientError } from "@/lib/auth-validation";
 import { defaultTranslator } from "@/lib/i18n/translator";
 
 /**
@@ -127,29 +128,17 @@ export function signInIdentifier(
     : { kind: "username", username: value };
 }
 
-type UsernameError = {
-  code?: string | null;
-  message?: string | null;
-  status?: number;
-};
-
 /** What the profile form shows for a failed username update. */
 export function usernameErrorMessage(
-  error: UsernameError | null | undefined,
+  error: AuthClientError | null | undefined,
 ): string {
-  if (error?.status === 429) {
-    return "Too many attempts. Wait a moment and try again.";
-  }
-  if (error?.status === 401) {
-    return "Your session has ended. Sign in again to save your username.";
-  }
-  if (error?.code === USERNAME_IS_ALREADY_TAKEN) {
-    return "That username is taken. Try another.";
-  }
-  if (error?.code === INVALID_USERNAME && error.message) {
-    return error.message;
-  }
-  return "Something went wrong. Please try again.";
+  return flowErrorMessage(error, {
+    signedOut: "Your session has ended. Sign in again to save your username.",
+    codes: {
+      [USERNAME_IS_ALREADY_TAKEN]: "That username is taken. Try another.",
+    },
+    serverMessageCodes: [INVALID_USERNAME],
+  });
 }
 
 /** The one message the sign-in form shows for a wrong identifier or password. */
@@ -163,7 +152,7 @@ export const INVALID_CREDENTIALS_MESSAGE = defaultTranslator.t(
  * whichever way the user signed in.
  */
 export function isInvalidCredentials(
-  error: UsernameError | null | undefined,
+  error: AuthClientError | null | undefined,
 ): boolean {
   return (
     error?.code === INVALID_EMAIL_OR_PASSWORD ||

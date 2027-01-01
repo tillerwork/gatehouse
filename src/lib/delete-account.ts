@@ -1,4 +1,8 @@
-import { authErrorMessage } from "@/lib/auth-validation";
+import {
+  authErrorMessage,
+  flowErrorMessage,
+  type AuthClientError,
+} from "@/lib/auth-validation";
 
 /**
  * Shared pieces of account deletion. Pure and free of server-only imports,
@@ -42,12 +46,6 @@ export function emailConfirmationMatches(typed: string, email: string) {
   return confirmation !== "" && confirmation === email.trim().toLowerCase();
 }
 
-type DeleteAccountError = {
-  code?: string | null;
-  message?: string | null;
-  status?: number;
-};
-
 const messages: Record<string, string> = {
   [PASSWORD_REQUIRED_TO_DELETE_ACCOUNT]:
     "Enter your password to delete your account.",
@@ -60,8 +58,11 @@ const messages: Record<string, string> = {
 
 /** What the danger zone shows for a failed `/delete-user` request. */
 export function deleteAccountErrorMessage(
-  error: DeleteAccountError | null | undefined,
+  error: AuthClientError | null | undefined,
 ): string {
-  const known = error?.code ? messages[error.code] : undefined;
-  return known ?? authErrorMessage(error);
+  return flowErrorMessage(error, {
+    codes: messages,
+    codesFirst: true,
+    fallback: authErrorMessage,
+  });
 }

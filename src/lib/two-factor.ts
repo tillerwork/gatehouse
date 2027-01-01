@@ -1,4 +1,10 @@
-import { authErrorMessage, safeCallbackURL } from "@/lib/auth-validation";
+import {
+  authErrorMessage,
+  flowErrorMessage,
+  safeCallbackURL,
+  translatedCodes,
+  type AuthClientError,
+} from "@/lib/auth-validation";
 import {
   defaultTranslator,
   type MessageKey,
@@ -138,12 +144,6 @@ export function validateBackupCode(
   return undefined;
 }
 
-type AuthClientError = {
-  message?: string | null;
-  status?: number;
-  code?: string | null;
-};
-
 /**
  * The dictionary keys for the errors the 2FA endpoints answer with. Anything
  * else falls back to `authErrorMessage`.
@@ -175,9 +175,14 @@ export function twoFactorErrorMessage(
   error: AuthClientError | null | undefined,
   translator: Translator = defaultTranslator,
 ): string {
-  const key =
-    error?.code && Object.hasOwn(TWO_FACTOR_ERROR_KEYS, error.code)
-      ? TWO_FACTOR_ERROR_KEYS[error.code]
-      : undefined;
-  return key ? translator.t(key) : authErrorMessage(error, translator);
+  return flowErrorMessage(
+    error,
+    {
+      codes: translatedCodes(TWO_FACTOR_ERROR_KEYS, translator),
+      // ACCOUNT_TEMPORARILY_LOCKED comes as a 429 and says more than it.
+      codesFirst: true,
+      fallback: (error) => authErrorMessage(error, translator),
+    },
+    translator,
+  );
 }

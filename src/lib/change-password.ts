@@ -1,6 +1,8 @@
 import {
   authErrorMessage,
+  flowErrorMessage,
   validateNewPassword,
+  type AuthClientError,
   type FieldErrors,
 } from "@/lib/auth-validation";
 
@@ -58,12 +60,6 @@ export function validateChangePassword(
   return errors;
 }
 
-type ChangePasswordError = {
-  code?: string | null;
-  message?: string | null;
-  status?: number;
-};
-
 const messages: Record<string, string> = {
   INVALID_PASSWORD: "Your current password is not right.",
   CREDENTIAL_ACCOUNT_NOT_FOUND:
@@ -72,12 +68,12 @@ const messages: Record<string, string> = {
 
 /** The message the form shows when Better Auth refuses the change. */
 export function changePasswordErrorMessage(
-  error: ChangePasswordError | null | undefined,
+  error: AuthClientError | null | undefined,
 ): string {
-  if (error?.status !== 429 && error?.code && messages[error.code]) {
-    return messages[error.code];
-  }
-  return authErrorMessage(error);
+  return flowErrorMessage(error, {
+    codes: messages,
+    fallback: authErrorMessage,
+  });
 }
 
 /** What the form says once the password is changed. */
