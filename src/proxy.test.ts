@@ -33,6 +33,7 @@ describe("proxy matcher", () => {
     "/invitations/abc123",
     "/admin",
     "/admin/users",
+    "/device",
     "/sign-in",
     "/sign-up",
     "/two-factor",
@@ -45,6 +46,7 @@ describe("proxy matcher", () => {
     "/api/auth/get-session",
     "/forgot-password",
     "/dashboards",
+    "/devices",
     "/_next/static/chunk.js",
   ])("skips %s", (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false);
@@ -63,6 +65,15 @@ describe("proxy without a session cookie", () => {
     const url = new URL(location!);
     expect(url.pathname).toBe("/sign-in");
     expect(url.searchParams.get("callbackURL")).toBe("/invitations/inv-123");
+  });
+
+  it("sends /device to sign-in and back with the code filled in", () => {
+    const { location } = run("/device?user_code=ABCDEFGH");
+    const url = new URL(location!);
+    expect(url.pathname).toBe("/sign-in");
+    expect(url.searchParams.get("callbackURL")).toBe(
+      "/device?user_code=ABCDEFGH",
+    );
   });
 
   it("sends /admin to sign-in and back to the admin area", () => {

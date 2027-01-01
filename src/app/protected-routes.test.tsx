@@ -63,6 +63,8 @@ const { default: OrganizationsSettingsPage } =
   await import("./settings/organizations/page");
 const { default: InvitationsLayout } = await import("./invitations/layout");
 const { default: InvitationPage } = await import("./invitations/[id]/page");
+const { default: DeviceLayout } = await import("./device/layout");
+const { default: DevicePage } = await import("./device/page");
 const { RequireSession } = await import("@/components/require-session");
 const { createTestAuth, createTestSession } =
   await import("@/lib/auth-test-utils");
@@ -899,5 +901,53 @@ describe("/invitations/[id]", () => {
     expect(html).toContain("Verify your email first");
     expect(html).not.toContain("Acme Labs");
     expect(html).not.toContain(">Decline<");
+  });
+});
+
+describe("/device", () => {
+  function page(searchParams: Record<string, string> = {}) {
+    return DevicePage({
+      params: Promise.resolve({}),
+      searchParams: Promise.resolve(searchParams),
+    });
+  }
+
+  it("the layout streams the page behind <Suspense>", () => {
+    const tree = DeviceLayout({ children: <p>device</p>, params });
+    expect(renderToStaticMarkup(tree)).toContain("<p>device</p>");
+  });
+
+  it("redirects a signed-out visitor to sign in and back with the code", async () => {
+    requestHeaders.current = new Headers();
+
+    await expect(
+      redirectTarget(page({ user_code: "abcd-efgh" })),
+    ).resolves.toBe(
+      `/sign-in?callbackURL=${encodeURIComponent("/device?user_code=ABCDEFGH")}`,
+    );
+    await expect(redirectTarget(page())).resolves.toBe(
+      `/sign-in?callbackURL=${encodeURIComponent("/device")}`,
+    );
+  });
+
+  it("does not trust a forged session cookie", async () => {
+    requestHeaders.current = new Headers({
+      cookie: `${SESSION_COOKIE_NAME}=made-up.forged-signature`,
+    });
+
+    await expect(redirectTarget(page())).resolves.toBe(
+      `/sign-in?callbackURL=${encodeURIComponent("/device")}`,
+    );
+  });
+
+  it("shows a signed-in user the code form with the code filled in", async () => {
+    const email = `device-${crypto.randomUUID()}@example.test`;
+    const login = await createTestSession(database(), { email });
+    requestHeaders.current = login.headers;
+
+    const html = renderToStaticMarkup(await page({ user_code: "abcdefgh" }));
+
+    expect(html).toContain("Sign in a device");
+    expect(html).toContain('value="ABCD-EFGH"');
   });
 });

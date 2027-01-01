@@ -87,6 +87,16 @@ function bodyFor(path: RateLimitedPath, email = newEmail()) {
     case "/organization/invite-member":
       // Signed out too: counted, then answered 401, so no email goes out.
       return { email, role: "member", organizationId: "org-1" };
+    case "/device/code":
+      // An allowed client: each answer is a new code nobody will approve.
+      return { client_id: "gatehouse-cli" };
+    case "/device/token":
+      // An unknown device code: counted, then answered 400 invalid_grant.
+      return {
+        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+        device_code: "unknown",
+        client_id: "gatehouse-cli",
+      };
   }
 }
 
@@ -160,11 +170,13 @@ describe("rate limit settings", () => {
     expect(context.rateLimit.storage).toBe("database");
   });
 
-  it("have stricter rules for email and username sign-in, sign-in links and codes, sign-up, reset, verification, email and password changes, account deletion, invitations and passkey sign-in", () => {
+  it("have stricter rules for email and username sign-in, sign-in links and codes, sign-up, reset, verification, email and password changes, account deletion, invitations, passkey sign-in and device codes", () => {
     expect(Object.keys(authRateLimitRules).sort()).toEqual([
       "/change-email",
       "/change-password",
       "/delete-user",
+      "/device/code",
+      "/device/token",
       "/email-otp/send-verification-otp",
       "/organization/invite-member",
       "/passkey/verify-authentication",

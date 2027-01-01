@@ -176,7 +176,7 @@ export function callbackURLFromSearch(search: string): string {
 /** Better Auth's error code for signing in before verifying the email. */
 export const EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
 
-type AuthClientError = {
+export type AuthClientError = {
   message?: string | null;
   status?: number;
   code?: string | null;

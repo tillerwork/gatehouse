@@ -17,13 +17,16 @@ export const SIGN_IN_PATH = "/sign-in";
  * `/invitations` is here so someone opening an invitation link while signed
  * out signs in (or signs up) first and then comes back to it. `/admin`
  * also needs the app `admin` role, which only the server checks
- * (`requireAdmin()` in `session.ts`).
+ * (`requireAdmin()` in `session.ts`). `/device` is where a user approves a
+ * device sign-in code, so a signed-out visitor signs in first and comes
+ * back with the code still filled in.
  */
 export const PROTECTED_ROUTE_PREFIXES = [
   "/dashboard",
   "/settings",
   "/invitations",
   "/admin",
+  "/device",
 ] as const;
 
 /**

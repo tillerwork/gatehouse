@@ -110,6 +110,19 @@ export const authRateLimitRules = {
    * also caps an organization at 100 pending invitations.)
    */
   "/organization/invite-member": { window: 60, max: 10 },
+  /**
+   * Device sign-in codes (`device-authorization.ts`): asking for one takes
+   * no account, so a flood could fill the table with codes; 10 a minute.
+   */
+  "/device/code": { window: 60, max: 10 },
+  /**
+   * Polling for the device's session: 20 a minute, enough for a tool that
+   * waits the 5-second interval (12 a minute) and retries a few times.
+   * Each code also answers `slow_down` to a poll within the interval.
+   * (Looking a code up on `/device` keeps the plugin's own 5 per 10
+   * minutes, the codes' lifetime, so user codes cannot be guessed.)
+   */
+  "/device/token": { window: 60, max: 20 },
 } as const satisfies Record<string, RateLimitRule>;
 
 export type RateLimitedPath = keyof typeof authRateLimitRules;
