@@ -1,5 +1,6 @@
 import {
   authErrorMessage,
+  errorMessageFor,
   validateNewPassword,
   type FieldErrors,
 } from "@/lib/auth-validation";
@@ -74,10 +75,10 @@ const messages: Record<string, string> = {
 export function changePasswordErrorMessage(
   error: ChangePasswordError | null | undefined,
 ): string {
-  if (error?.status !== 429 && error?.code && messages[error.code]) {
-    return messages[error.code];
-  }
-  return authErrorMessage(error);
+  return errorMessageFor(error, {
+    codes: messages,
+    fallback: authErrorMessage,
+  });
 }
 
 /** What the form says once the password is changed. */

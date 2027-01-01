@@ -1,3 +1,4 @@
+import { errorMessageFor } from "@/lib/auth-validation";
 import {
   organizationErrorMessage,
   type NewOrganizationValues,
@@ -78,14 +79,14 @@ type UpdateError = {
 export function organizationDetailsErrorMessage(
   error: UpdateError | null | undefined,
 ): string {
-  if (error?.status === 401) {
-    return "Your session has ended. Sign in again to change the organization.";
-  }
-  if (error?.code === NOT_ALLOWED_TO_UPDATE) {
-    return "Only owners and admins can change this organization.";
-  }
-  if (error?.code === NOT_A_MEMBER) {
-    return "You are no longer a member of this organization.";
-  }
-  return organizationErrorMessage(error);
+  return errorMessageFor(error, {
+    sessionEnded:
+      "Your session has ended. Sign in again to change the organization.",
+    codes: {
+      [NOT_ALLOWED_TO_UPDATE]:
+        "Only owners and admins can change this organization.",
+      [NOT_A_MEMBER]: "You are no longer a member of this organization.",
+    },
+    fallback: organizationErrorMessage,
+  });
 }

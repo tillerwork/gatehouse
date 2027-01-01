@@ -1,4 +1,8 @@
-import { authErrorMessage } from "@/lib/auth-validation";
+import {
+  authErrorMessage,
+  errorMessageFor,
+  translatedCodes,
+} from "@/lib/auth-validation";
 import {
   defaultTranslator,
   type MessageKey,
@@ -151,13 +155,17 @@ export function passkeyErrorMessage(
   error: PasskeyClientError | null | undefined,
   translator: Translator = defaultTranslator,
 ): string {
-  if (error?.status === 429) return authErrorMessage(error, translator);
-  if (error?.code === INVALID_PASSKEY_NAME) {
-    return translator.t("passkey.nameRule", { max: PASSKEY_NAME_MAX_LENGTH });
-  }
-  const key =
-    error?.code && Object.hasOwn(PASSKEY_ERROR_KEYS, error.code)
-      ? PASSKEY_ERROR_KEYS[error.code]
-      : undefined;
-  return key ? translator.t(key) : authErrorMessage(error, translator);
+  return errorMessageFor(
+    error,
+    {
+      codes: {
+        ...translatedCodes(PASSKEY_ERROR_KEYS, translator),
+        [INVALID_PASSKEY_NAME]: translator.t("passkey.nameRule", {
+          max: PASSKEY_NAME_MAX_LENGTH,
+        }),
+      },
+      fallback: (other) => authErrorMessage(other, translator),
+    },
+    translator,
+  );
 }

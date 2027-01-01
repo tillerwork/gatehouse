@@ -1,4 +1,4 @@
-import { validateEmail } from "@/lib/auth-validation";
+import { errorMessageFor, validateEmail } from "@/lib/auth-validation";
 
 /**
  * Shared pieces of the change-email flow. Pure and free of server-only
@@ -122,14 +122,13 @@ type ChangeEmailError = {
 export function changeEmailErrorMessage(
   error: ChangeEmailError | null | undefined,
 ): string {
-  if (error?.status === 429) {
-    return "Too many requests. Wait a few minutes and try again.";
-  }
-  if (error?.status === 401) {
-    return "Your session has ended. Sign in again to change your email.";
-  }
-  if (error?.message === "Email is the same") {
-    return "That is already your email address.";
-  }
-  return "Something went wrong. Please try again.";
+  return errorMessageFor(error, {
+    tooManyRequests: "Too many requests. Wait a few minutes and try again.",
+    sessionEnded: "Your session has ended. Sign in again to change your email.",
+    // Better Auth's answer when the new address is the current one.
+    fallback: (other) =>
+      other?.message === "Email is the same"
+        ? "That is already your email address."
+        : "Something went wrong. Please try again.",
+  });
 }

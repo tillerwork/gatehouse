@@ -1,4 +1,8 @@
-import { defaultTranslator, type Translator } from "@/lib/i18n/translator";
+import {
+  defaultTranslator,
+  type MessageKey,
+  type Translator,
+} from "@/lib/i18n/translator";
 import { passwordPolicy } from "@/lib/password-policy";
 
 /**
@@ -183,6 +187,80 @@ export function isEmailNotVerified(
   error: AuthClientError | null | undefined,
 ): boolean {
   return error?.code === EMAIL_NOT_VERIFIED;
+}
+
+/**
+ * How one flow turns Better Auth client errors into messages, for
+ * `errorMessageFor()`.
+ */
+export type ErrorMessageTable = {
+  /** The flow's own message for each Better Auth error code it knows. */
+  codes?: Readonly<Record<string, string>>;
+  /**
+   * Codes whose server message is already written for users (the app's own
+   * plugins send the reason, such as an invalid name); it is shown trimmed
+   * when present.
+   */
+  serverMessageCodes?: readonly string[];
+  /**
+   * What a 401 means in this flow, such as "Your session has ended. Sign in
+   * again to ...". Without it a 401 is handled like any other error.
+   */
+  sessionEnded?: string;
+  /** Replaces the common 429 message. */
+  tooManyRequests?: string;
+  /**
+   * Check `codes` before the 429 answer, for flows whose endpoints answer
+   * some known codes with 429 (the two-factor lock, for one).
+   */
+  codesFirst?: boolean;
+  /** What every other error gets; the generic message by default. */
+  fallback?: (error: AuthClientError | null | undefined) => string;
+};
+
+/**
+ * A table of dictionary keys by error code, as the messages in the page's
+ * language, for `ErrorMessageTable.codes`.
+ */
+export function translatedCodes(
+  keys: Readonly<Record<string, MessageKey>>,
+  { t }: Translator = defaultTranslator,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(keys).map(([code, key]) => [code, t(key)]),
+  );
+}
+
+/**
+ * Turns a Better Auth client error into a message with one flow's table,
+ * in this order: 429 (the common "too many attempts" or the table's own),
+ * 401 when the table says what it means, a server message the table trusts,
+ * the table's message for the code, then `fallback` or the generic message.
+ * With `codesFirst`, the table's codes come before 429. Every
+ * `*ErrorMessage()` function of a flow is built on it, so they all answer
+ * 401, 429 and unknown errors the same way.
+ */
+export function errorMessageFor(
+  error: AuthClientError | null | undefined,
+  table: ErrorMessageTable,
+  { t }: Translator = defaultTranslator,
+): string {
+  const code = error?.code ?? "";
+  const known =
+    table.codes && Object.hasOwn(table.codes, code)
+      ? table.codes[code]
+      : undefined;
+  if (table.codesFirst && known) return known;
+  if (error?.status === 429) {
+    return table.tooManyRequests ?? t("error.tooManyAttempts");
+  }
+  if (error?.status === 401 && table.sessionEnded) return table.sessionEnded;
+  if (table.serverMessageCodes?.includes(code)) {
+    const message = error?.message?.trim();
+    if (message) return message;
+  }
+  if (known) return known;
+  return table.fallback ? table.fallback(error) : t("error.generic");
 }
 
 /**

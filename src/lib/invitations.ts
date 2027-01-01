@@ -1,4 +1,4 @@
-import { validateEmail } from "@/lib/auth-validation";
+import { errorMessageFor, validateEmail } from "@/lib/auth-validation";
 import { roleHasPermission } from "@/lib/permissions";
 
 /**
@@ -126,9 +126,5 @@ const INVITATION_ERROR_MESSAGES: Record<string, string> = {
 export function invitationErrorMessage(
   error: AuthClientError | null | undefined,
 ): string {
-  if (error?.status === 429) {
-    return "Too many attempts. Wait a moment and try again.";
-  }
-  const known = error?.code ? INVITATION_ERROR_MESSAGES[error.code] : undefined;
-  return known ?? "Something went wrong. Please try again.";
+  return errorMessageFor(error, { codes: INVITATION_ERROR_MESSAGES });
 }
