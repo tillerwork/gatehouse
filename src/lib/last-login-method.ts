@@ -1,3 +1,4 @@
+import { defaultTranslator } from "@/lib/i18n/translator";
 import { COOKIE_PREFIX } from "@/lib/session-policy";
 
 /**
@@ -47,7 +48,7 @@ export type SignInOption =
   "password" | "github" | "google" | "magic-link" | "email-otp" | "passkey";
 
 /** The label shown next to the last used option. Fixed text, never the cookie value. */
-export const LAST_USED_LABEL = "Last used";
+export const LAST_USED_LABEL = defaultTranslator.t("signIn.lastUsed");
 
 /** The endpoint Better Auth's own resolver does not know in this version. */
 export const USERNAME_SIGN_IN_PATH = "/sign-in/username";

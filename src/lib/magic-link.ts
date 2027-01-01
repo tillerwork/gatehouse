@@ -1,4 +1,5 @@
 import { safeCallbackURL } from "@/lib/auth-validation";
+import { defaultTranslator, type Translator } from "@/lib/i18n/translator";
 
 /**
  * Shared pieces of the magic link (email sign-in link) flow. Pure and free
@@ -95,18 +96,15 @@ export function isMagicLinkError(search: URLSearchParams | string): boolean {
  */
 export function magicLinkErrorMessage(
   search: URLSearchParams | string,
+  { t }: Translator = defaultTranslator,
 ): string | null {
   const params = paramsFrom(search);
   if (!isMagicLinkError(params)) return null;
   const error = params.get("error");
   if (error === MAGIC_LINK_TWO_FACTOR_REQUIRED) {
-    return "This account uses two-factor authentication, so sign-in links are turned off for it. Sign in with your password and code.";
+    return t("magicLinkError.twoFactorRequired");
   }
-  if (error === "BANNED_USER") {
-    return "This account is suspended, so it cannot sign in. Contact support if you think this is a mistake.";
-  }
-  if (error === "INVALID_TOKEN") {
-    return "That sign-in link has expired or was already used. Ask for a new one.";
-  }
-  return "That sign-in link did not work. Ask for a new one, or sign in another way.";
+  if (error === "BANNED_USER") return t("error.banned");
+  if (error === "INVALID_TOKEN") return t("magicLinkError.invalidToken");
+  return t("magicLinkError.failed");
 }
