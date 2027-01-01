@@ -359,6 +359,15 @@ See [CLAUDE.md](./CLAUDE.md) for the conventions (branches, commits, tests, PRs)
 and the [architecture overview](./docs/architecture.md) for how the code fits
 together.
 
+CI runs everything in one check named `CI` and caches three things between
+runs: the pnpm store (keyed on `package.json` and `pnpm-workspace.yaml`, since
+there is no lockfile), Playwright's browser download (keyed on the installed
+Playwright version; system dependencies are still installed on a hit) and
+`.next/cache` (keyed on the dependency files and the sources). A stale cache
+never breaks a run, because each key changes with what it depends on;
+`src/lib/ci-workflow.test.ts` fails if the check name changes or a step goes
+missing.
+
 ## License
 
 MIT
