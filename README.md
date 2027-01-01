@@ -7,7 +7,9 @@ A Next.js starter with a complete, tested auth setup built on [Better Auth](http
 
 To deploy it with your own OAuth apps on Vercel and Neon, follow the
 [setup guide](./docs/setup.md). For how the auth setup fits together, read
-the [architecture overview](./docs/architecture.md).
+the [architecture overview](./docs/architecture.md). For step-by-step guides
+to common changes (a protected page, a permission-checked server action, a
+new Better Auth plugin), see the [recipes](./docs/recipes.md).
 
 ## Features
 

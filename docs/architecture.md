@@ -3,7 +3,9 @@
 How the auth setup fits together, for a new contributor who wants the map
 before reading the code. For the rules (commits, tests, where code goes) see
 [CLAUDE.md](../CLAUDE.md); for configuring and deploying the app see the
-[setup guide](./setup.md).
+[setup guide](./setup.md). To make a common change (a protected page, a
+permission-checked action, a new Better Auth plugin), follow the
+[recipes](./recipes.md).
 
 ## The pieces
 
