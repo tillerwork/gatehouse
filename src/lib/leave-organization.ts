@@ -1,3 +1,4 @@
+import { errorMessageFor } from "@/lib/auth-validation";
 import { isOwner } from "@/lib/permissions";
 
 /**
@@ -57,15 +58,12 @@ type LeaveError = {
 export function leaveOrganizationErrorMessage(
   error: LeaveError | null | undefined,
 ): string {
-  if (error?.status === 429) {
-    return "Too many attempts. Wait a moment and try again.";
-  }
-  if (error?.status === 401) {
-    return "Your session has ended. Sign in again to leave the organization.";
-  }
-  if (error?.code === ONLY_OWNER_CANNOT_LEAVE) return ONLY_OWNER_MESSAGE;
-  if (error?.code === MEMBER_NOT_FOUND) {
-    return "You are no longer a member of this organization.";
-  }
-  return "Something went wrong. Please try again.";
+  return errorMessageFor(error, {
+    sessionEnded:
+      "Your session has ended. Sign in again to leave the organization.",
+    codes: {
+      [ONLY_OWNER_CANNOT_LEAVE]: ONLY_OWNER_MESSAGE,
+      [MEMBER_NOT_FOUND]: "You are no longer a member of this organization.",
+    },
+  });
 }

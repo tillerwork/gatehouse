@@ -1,3 +1,5 @@
+import { errorMessageFor } from "@/lib/auth-validation";
+
 /**
  * Shared pieces of profile settings (display name and avatar). Pure and free
  * of server-only imports, so the profile form and the auth server use the
@@ -103,18 +105,8 @@ type ProfileError = {
 export function profileErrorMessage(
   error: ProfileError | null | undefined,
 ): string {
-  if (error?.status === 429) {
-    return "Too many attempts. Wait a moment and try again.";
-  }
-  if (error?.status === 401) {
-    return "Your session has ended. Sign in again to save your profile.";
-  }
-  if (
-    (error?.code === INVALID_PROFILE_NAME ||
-      error?.code === INVALID_AVATAR_URL) &&
-    error.message
-  ) {
-    return error.message;
-  }
-  return "Something went wrong. Please try again.";
+  return errorMessageFor(error, {
+    sessionEnded: "Your session has ended. Sign in again to save your profile.",
+    serverMessageCodes: [INVALID_PROFILE_NAME, INVALID_AVATAR_URL],
+  });
 }

@@ -1,3 +1,4 @@
+import { errorMessageFor } from "@/lib/auth-validation";
 import { roleHasPermission } from "@/lib/permissions";
 
 /**
@@ -59,17 +60,12 @@ type DeleteError = {
 export function deleteOrganizationErrorMessage(
   error: DeleteError | null | undefined,
 ): string {
-  if (error?.status === 429) {
-    return "Too many attempts. Wait a moment and try again.";
-  }
-  if (error?.status === 401) {
-    return "Your session has ended. Sign in again to delete the organization.";
-  }
-  if (error?.code === NOT_ALLOWED_TO_DELETE) {
-    return "Only an owner can delete this organization.";
-  }
-  if (error?.code === NOT_A_MEMBER) {
-    return "You are no longer a member of this organization.";
-  }
-  return "Something went wrong. Please try again.";
+  return errorMessageFor(error, {
+    sessionEnded:
+      "Your session has ended. Sign in again to delete the organization.",
+    codes: {
+      [NOT_ALLOWED_TO_DELETE]: "Only an owner can delete this organization.",
+      [NOT_A_MEMBER]: "You are no longer a member of this organization.",
+    },
+  });
 }

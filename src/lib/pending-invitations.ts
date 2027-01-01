@@ -1,3 +1,4 @@
+import { errorMessageFor } from "@/lib/auth-validation";
 import { roleLabel } from "@/lib/invitations";
 import { roleHasPermission } from "@/lib/permissions";
 
@@ -134,11 +135,5 @@ const CANCEL_INVITATION_ERROR_MESSAGES: Record<string, string> = {
 export function cancelInvitationErrorMessage(
   error: AuthClientError | null | undefined,
 ): string {
-  if (error?.status === 429) {
-    return "Too many attempts. Wait a moment and try again.";
-  }
-  const known = error?.code
-    ? CANCEL_INVITATION_ERROR_MESSAGES[error.code]
-    : undefined;
-  return known ?? "Something went wrong. Please try again.";
+  return errorMessageFor(error, { codes: CANCEL_INVITATION_ERROR_MESSAGES });
 }

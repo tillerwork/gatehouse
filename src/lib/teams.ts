@@ -1,3 +1,4 @@
+import { errorMessageFor } from "@/lib/auth-validation";
 import { roleHasPermission } from "@/lib/permissions";
 
 /**
@@ -100,13 +101,9 @@ const TEAM_ERROR_MESSAGES: Record<string, string> = {
 
 /** What the team forms show for a failed team request. */
 export function teamErrorMessage(error: TeamError | null | undefined): string {
-  if (error?.status === 429) {
-    return "Too many attempts. Wait a moment and try again.";
-  }
-  if (error?.status === 401) {
-    return "Your session has ended. Sign in again to manage teams.";
-  }
-  if (error?.code === INVALID_TEAM_NAME && error.message) return error.message;
-  const known = error?.code ? TEAM_ERROR_MESSAGES[error.code] : undefined;
-  return known ?? "Something went wrong. Please try again.";
+  return errorMessageFor(error, {
+    sessionEnded: "Your session has ended. Sign in again to manage teams.",
+    serverMessageCodes: [INVALID_TEAM_NAME],
+    codes: TEAM_ERROR_MESSAGES,
+  });
 }
