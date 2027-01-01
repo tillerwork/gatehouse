@@ -42,6 +42,18 @@ jobs:
           # setup-node caches automatically from packageManager, which needs a
           # lockfile; there is none (see CLAUDE.md).
           package-manager-cache: false
+      # Cache the pnpm store. With no lockfile, the pinned versions in
+      # package.json and the settings in pnpm-workspace.yaml key the cache.
+      - name: Locate the pnpm store
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - name: Cache the pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-store-${{ runner.os }}-${{ hashFiles('package.json', 'pnpm-workspace.yaml') }}
+          restore-keys: |
+            pnpm-store-${{ runner.os }}-
       # No lockfile is committed (see CLAUDE.md); versions are pinned in package.json.
       - run: pnpm install --no-frozen-lockfile
       - run: pnpm format:check
@@ -50,11 +62,34 @@ jobs:
       # Unit tests with coverage; fails if src/lib/** drops below the
       # thresholds in vitest.config.ts and prints the summary to the log.
       - run: pnpm test:coverage
+      # Next.js build cache: a new entry whenever dependencies or sources
+      # change, restored from the latest one with the same dependencies.
+      - name: Cache the Next.js build
+        uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: nextjs-${{ runner.os }}-${{ hashFiles('package.json', 'pnpm-workspace.yaml') }}-${{ hashFiles('src/**', 'next.config.ts', 'tsconfig.json') }}
+          restore-keys: |
+            nextjs-${{ runner.os }}-${{ hashFiles('package.json', 'pnpm-workspace.yaml') }}-
       - run: pnpm build
       # End-to-end smoke test against the build above (next start), with the
       # memory mailer and test-only endpoints set by playwright.config.ts.
       - run: pnpm db:migrate
-      - run: pnpm exec playwright install --with-deps chromium
+      # Playwright's browser download, keyed on the installed version. On a
+      # cache hit only the system dependencies are installed.
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Cache the Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      - if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
       - run: pnpm test:e2e
       - uses: actions/upload-artifact@v4
         if: failure()
