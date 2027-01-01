@@ -1,4 +1,9 @@
-import { authErrorMessage, safeCallbackURL } from "@/lib/auth-validation";
+import {
+  authErrorMessage,
+  errorMessageFor,
+  safeCallbackURL,
+  translatedCodes,
+} from "@/lib/auth-validation";
 import {
   defaultTranslator,
   type MessageKey,
@@ -175,9 +180,14 @@ export function twoFactorErrorMessage(
   error: AuthClientError | null | undefined,
   translator: Translator = defaultTranslator,
 ): string {
-  const key =
-    error?.code && Object.hasOwn(TWO_FACTOR_ERROR_KEYS, error.code)
-      ? TWO_FACTOR_ERROR_KEYS[error.code]
-      : undefined;
-  return key ? translator.t(key) : authErrorMessage(error, translator);
+  return errorMessageFor(
+    error,
+    {
+      codes: translatedCodes(TWO_FACTOR_ERROR_KEYS, translator),
+      // A locked account is a 429 with its own message.
+      codesFirst: true,
+      fallback: (other) => authErrorMessage(other, translator),
+    },
+    translator,
+  );
 }

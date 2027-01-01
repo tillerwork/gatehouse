@@ -1,4 +1,4 @@
-import { authErrorMessage } from "@/lib/auth-validation";
+import { authErrorMessage, errorMessageFor } from "@/lib/auth-validation";
 
 /**
  * Shared pieces of account deletion. Pure and free of server-only imports,
@@ -62,6 +62,9 @@ const messages: Record<string, string> = {
 export function deleteAccountErrorMessage(
   error: DeleteAccountError | null | undefined,
 ): string {
-  const known = error?.code ? messages[error.code] : undefined;
-  return known ?? authErrorMessage(error);
+  return errorMessageFor(error, {
+    codes: messages,
+    codesFirst: true,
+    fallback: authErrorMessage,
+  });
 }

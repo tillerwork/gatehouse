@@ -1,3 +1,4 @@
+import { errorMessageFor } from "@/lib/auth-validation";
 import { defaultTranslator } from "@/lib/i18n/translator";
 
 /**
@@ -137,19 +138,14 @@ type UsernameError = {
 export function usernameErrorMessage(
   error: UsernameError | null | undefined,
 ): string {
-  if (error?.status === 429) {
-    return "Too many attempts. Wait a moment and try again.";
-  }
-  if (error?.status === 401) {
-    return "Your session has ended. Sign in again to save your username.";
-  }
-  if (error?.code === USERNAME_IS_ALREADY_TAKEN) {
-    return "That username is taken. Try another.";
-  }
-  if (error?.code === INVALID_USERNAME && error.message) {
-    return error.message;
-  }
-  return "Something went wrong. Please try again.";
+  return errorMessageFor(error, {
+    sessionEnded:
+      "Your session has ended. Sign in again to save your username.",
+    serverMessageCodes: [INVALID_USERNAME],
+    codes: {
+      [USERNAME_IS_ALREADY_TAKEN]: "That username is taken. Try another.",
+    },
+  });
 }
 
 /** The one message the sign-in form shows for a wrong identifier or password. */
