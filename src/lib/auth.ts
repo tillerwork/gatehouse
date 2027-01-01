@@ -6,6 +6,7 @@ import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
 import {
   admin,
+  deviceAuthorization,
   emailOTP,
   jwt,
   lastLoginMethod,
@@ -32,6 +33,7 @@ import {
   withChangeEmailCallback,
 } from "@/lib/change-email";
 import { requirePasswordToDeleteAccount } from "@/lib/delete-account-guard";
+import { deviceAuthorizationPluginOptions } from "@/lib/device-authorization-plugin";
 import {
   VERIFICATION_TOKEN_TTL_SECONDS,
   withVerifyEmailCallback,
@@ -345,6 +347,14 @@ export function authOptions(database: AuthDb, deps: AuthDeps = {}) {
  *   auth API, and `/get-session` does not hand one out. Options in
  *   `jwt-plugin.ts`, rules in `access-tokens.ts`; routes check tokens with
  *   `withAccessToken()` in `access-token-session.ts`.
+ * - `deviceAuthorization`: command-line tools and other devices without a
+ *   browser sign in with a short code the user approves on `/device`
+ *   (RFC 8628). Only the client ids in `DEVICE_CLIENTS` are accepted, codes
+ *   last 10 minutes and work once, and tools poll at most every 5 seconds
+ *   (`slow_down` otherwise). The tool gets a session token; a banned
+ *   user's approval gives none. The flow is in `device-authorization.ts`,
+ *   the options in `device-authorization-plugin.ts`; asking for codes and
+ *   polling have limits in `rate-limit.ts`.
  * - `breachedPasswordPlugin`: new passwords (sign-up, reset, change) that
  *   appear in Have I Been Pwned are refused with 400 `PASSWORD_COMPROMISED`.
  *   Only a 5-character hash prefix leaves the server, and the check fails
@@ -421,6 +431,7 @@ export function createAuth(database: AuthDb, deps: AuthDeps = {}) {
       apiKeyGuardPlugin(),
       apiKey(apiKeyPluginOptions()),
       jwt(jwtPluginOptions({ baseURL: env.BETTER_AUTH_URL })),
+      deviceAuthorization(deviceAuthorizationPluginOptions()),
       breachedPasswordPlugin({
         enabled: env.BREACHED_PASSWORD_CHECK,
         ...deps.breachedPasswords,

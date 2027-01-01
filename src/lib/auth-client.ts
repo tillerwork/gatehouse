@@ -2,6 +2,7 @@ import { apiKeyClient } from "@better-auth/api-key/client";
 import { passkeyClient } from "@better-auth/passkey/client";
 import {
   adminClient,
+  deviceAuthorizationClient,
   emailOTPClient,
   jwtClient,
   lastLoginMethodClient,
@@ -77,6 +78,12 @@ import { ac, roles } from "@/lib/permissions";
  * `Authorization: Bearer` to API routes or other services (see
  * `access-tokens.ts`). Its JWKS path matches the server's (`JWKS_PATH`).
  *
+ * `deviceAuthorizationClient` adds `authClient.device()`, which looks a
+ * user code up (and claims it for the signed-in user), and
+ * `authClient.device.approve()` / `.deny()`, which the `/device` page calls
+ * (see `device-authorization.ts`). Tools outside the browser call
+ * `/device/code` and `/device/token` over HTTP instead.
+ *
  * `multiSessionClient` adds `authClient.multiSession.*`. The app does not
  * use it: those calls carry session tokens, so the user menu lists,
  * switches and signs out of accounts through server actions instead (see
@@ -96,5 +103,6 @@ export const authClient = createAuthClient({
     multiSessionClient(),
     apiKeyClient(),
     jwtClient({ jwks: { jwksPath: JWKS_PATH } }),
+    deviceAuthorizationClient(),
   ],
 });
