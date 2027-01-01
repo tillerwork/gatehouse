@@ -4,15 +4,18 @@ import {
   NAME_MAX_LENGTH,
   authErrorMessage,
   callbackURLFromSearch,
+  flowErrorMessage,
   hasErrors,
   isEmailNotVerified,
   safeCallbackURL,
+  translatedCodes,
   validateEmail,
   validateNewPassword,
   validateResetPassword,
   validateSignIn,
   validateSignUp,
 } from "./auth-validation";
+import { createTranslator, defaultTranslator } from "./i18n/translator";
 import { passwordPolicy } from "./password-policy";
 
 const GOOD_PASSWORD = "correct horse battery staple";
@@ -298,5 +301,122 @@ describe("validateResetPassword", () => {
     expect(
       validateResetPassword({ password: good, confirmPassword: `${good}!` }),
     ).toEqual({ confirmPassword: "Passwords do not match." });
+  });
+});
+
+describe("flowErrorMessage", () => {
+  const TOO_MANY = "Too many attempts. Wait a moment and try again.";
+  const GENERIC = "Something went wrong. Please try again.";
+  const flow = {
+    signedOut: "Your session has ended. Sign in again to save it.",
+    codes: { TAKEN: "That one is taken." },
+    serverMessageCodes: ["INVALID_THING"],
+  };
+
+  it("gives the common answers to a flow with no entries", () => {
+    expect(flowErrorMessage({ status: 429 }, {})).toBe(TOO_MANY);
+    expect(flowErrorMessage({ status: 500, message: "db down" }, {})).toBe(
+      GENERIC,
+    );
+    expect(flowErrorMessage(null, {})).toBe(GENERIC);
+    expect(flowErrorMessage(undefined, {})).toBe(GENERIC);
+  });
+
+  it("answers a 401 with the flow's sign-in message only when it has one", () => {
+    expect(flowErrorMessage({ status: 401 }, flow)).toBe(flow.signedOut);
+    expect(flowErrorMessage({ status: 401, message: "Unauthorized" }, {})).toBe(
+      GENERIC,
+    );
+  });
+
+  it("maps the flow's codes to its messages", () => {
+    expect(flowErrorMessage({ status: 400, code: "TAKEN" }, flow)).toBe(
+      "That one is taken.",
+    );
+    expect(flowErrorMessage({ status: 400, code: "OTHER" }, flow)).toBe(
+      GENERIC,
+    );
+  });
+
+  it("never looks a code up on Object.prototype", () => {
+    for (const code of ["toString", "constructor", "__proto__"]) {
+      expect(flowErrorMessage({ code }, flow)).toBe(GENERIC);
+    }
+  });
+
+  it("shows the server's message, trimmed, for pass-through codes only", () => {
+    expect(
+      flowErrorMessage(
+        { status: 400, code: "INVALID_THING", message: "  Too short.  " },
+        flow,
+      ),
+    ).toBe("Too short.");
+    expect(
+      flowErrorMessage(
+        { status: 400, code: "INVALID_THING", message: " " },
+        flow,
+      ),
+    ).toBe(GENERIC);
+    expect(
+      flowErrorMessage({ status: 400, code: "OTHER", message: "Raw" }, flow),
+    ).toBe(GENERIC);
+  });
+
+  it("puts 429 and 401 before the codes unless codesFirst is set", () => {
+    expect(flowErrorMessage({ status: 429, code: "TAKEN" }, flow)).toBe(
+      TOO_MANY,
+    );
+    expect(flowErrorMessage({ status: 401, code: "TAKEN" }, flow)).toBe(
+      flow.signedOut,
+    );
+    const first = { ...flow, codesFirst: true };
+    expect(flowErrorMessage({ status: 429, code: "TAKEN" }, first)).toBe(
+      "That one is taken.",
+    );
+    expect(flowErrorMessage({ status: 401, code: "TAKEN" }, first)).toBe(
+      "That one is taken.",
+    );
+    expect(flowErrorMessage({ status: 429 }, first)).toBe(TOO_MANY);
+  });
+
+  it("uses the flow's own 429 message and fallback when given", () => {
+    const custom = {
+      tooManyRequests: "Too many requests. Wait a few minutes.",
+      fallback: (error: { message?: string | null } | null | undefined) =>
+        `fallback: ${error?.message ?? "none"}`,
+    };
+    expect(flowErrorMessage({ status: 429 }, custom)).toBe(
+      "Too many requests. Wait a few minutes.",
+    );
+    expect(flowErrorMessage({ status: 500, message: "boom" }, custom)).toBe(
+      "fallback: boom",
+    );
+    expect(flowErrorMessage(null, custom)).toBe("fallback: none");
+  });
+
+  it("takes the common answers from the translator", () => {
+    const spanish = createTranslator("es");
+    expect(flowErrorMessage({ status: 429 }, {}, spanish)).toBe(
+      spanish.t("error.tooManyAttempts"),
+    );
+    expect(flowErrorMessage({ status: 500 }, {}, spanish)).toBe(
+      spanish.t("error.generic"),
+    );
+    expect(spanish.t("error.generic")).not.toBe(GENERIC);
+  });
+});
+
+describe("translatedCodes", () => {
+  it("translates each code's dictionary key", () => {
+    const keys = { A: "error.generic", B: "error.tooManyAttempts" } as const;
+    expect(translatedCodes(keys, defaultTranslator)).toEqual({
+      A: "Something went wrong. Please try again.",
+      B: "Too many attempts. Wait a moment and try again.",
+    });
+    const spanish = createTranslator("es");
+    expect(translatedCodes(keys, spanish)).toEqual({
+      A: spanish.t("error.generic"),
+      B: spanish.t("error.tooManyAttempts"),
+    });
   });
 });
