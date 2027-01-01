@@ -55,6 +55,11 @@ new Better Auth plugin), see the [recipes](./docs/recipes.md).
   other services check it against the public keys at `/api/auth/jwks`, and
   the app's own routes with `withAccessToken()` (for example
   `GET /api/jwt/me`)
+- Sign-in from command-line tools and other devices without a browser
+  (device authorization, RFC 8628): the tool shows a short code, you
+  approve or deny it at `/device`, and the tool gets a session. Codes last
+  10 minutes and work once, only allowed client ids may ask, and polling is
+  rate limited
 - Protected routes (`proxy.ts`) backed by server-side session checks
 - Dashboard with profile and linked accounts; link and unlink GitHub and
   Google from settings
@@ -267,6 +272,44 @@ callback or redirect URLs only from trusted origins: the origin of
 start with an entry that is not a plain origin (a path, a wildcard, another
 scheme), so a typo cannot trust the wrong site. Do not list `localhost` in
 production.
+
+## Signing in from a command-line tool
+
+A tool that cannot open a browser signs its user in with the device flow
+([RFC 8628](https://datatracker.ietf.org/doc/html/rfc8628)). Only the
+client ids in `DEVICE_CLIENTS` in
+[`src/lib/device-authorization.ts`](./src/lib/device-authorization.ts) are
+accepted (`gatehouse-cli` to start with; add your own there).
+
+```bash
+# 1. Ask for a code. Show the user `user_code` and `verification_uri`.
+curl -X POST https://your-app.example.com/api/auth/device/code \
+  -H 'content-type: application/json' -d '{"client_id":"gatehouse-cli"}'
+# => {"device_code":"...","user_code":"ABCDEFGH",
+#     "verification_uri":"https://your-app.example.com/device",
+#     "verification_uri_complete":"...?user_code=ABCDEFGH",
+#     "expires_in":600,"interval":5}
+
+# 2. Every `interval` seconds, until the answer is not authorization_pending:
+curl -X POST https://your-app.example.com/api/auth/device/token \
+  -H 'content-type: application/json' \
+  -d '{"grant_type":"urn:ietf:params:oauth:grant-type:device_code",
+       "device_code":"...","client_id":"gatehouse-cli"}'
+# => {"access_token":"<session token>","token_type":"Bearer","expires_in":...}
+```
+
+The user opens `/device`, signs in if needed, enters the code, checks which
+tool asked and approves or denies it. While they have not, polling answers
+400 `authorization_pending`; polling sooner than `interval` answers
+`slow_down`, a denied code `access_denied`, an expired one `expired_token`,
+and a code that was already used `invalid_grant`. Codes last 10 minutes
+and work once. A banned user's approval gives no session.
+
+The `access_token` is a Better Auth session token for that user. Keep it
+like a password. This app has no bearer plugin, so the token is not
+accepted in an `Authorization` header on the auth API; use it with your
+own route handlers, or exchange the session for an access token
+([below](#calling-the-api-with-a-token)).
 
 ## Calling the API with a token
 
