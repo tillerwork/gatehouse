@@ -1,3 +1,4 @@
+import { flowErrorMessage, type AuthClientError } from "@/lib/auth-validation";
 import {
   organizationErrorMessage,
   type NewOrganizationValues,
@@ -68,24 +69,18 @@ export function organizationDetailsChanges(
   return changes;
 }
 
-type UpdateError = {
-  code?: string | null;
-  message?: string | null;
-  status?: number;
-};
-
 /** What the form shows for a failed `/organization/update` request. */
 export function organizationDetailsErrorMessage(
-  error: UpdateError | null | undefined,
+  error: AuthClientError | null | undefined,
 ): string {
-  if (error?.status === 401) {
-    return "Your session has ended. Sign in again to change the organization.";
-  }
-  if (error?.code === NOT_ALLOWED_TO_UPDATE) {
-    return "Only owners and admins can change this organization.";
-  }
-  if (error?.code === NOT_A_MEMBER) {
-    return "You are no longer a member of this organization.";
-  }
-  return organizationErrorMessage(error);
+  return flowErrorMessage(error, {
+    signedOut:
+      "Your session has ended. Sign in again to change the organization.",
+    codes: {
+      [NOT_ALLOWED_TO_UPDATE]:
+        "Only owners and admins can change this organization.",
+      [NOT_A_MEMBER]: "You are no longer a member of this organization.",
+    },
+    fallback: organizationErrorMessage,
+  });
 }

@@ -1,4 +1,8 @@
-import { defaultTranslator, type Translator } from "@/lib/i18n/translator";
+import {
+  defaultTranslator,
+  type MessageKey,
+  type Translator,
+} from "@/lib/i18n/translator";
 import { passwordPolicy } from "@/lib/password-policy";
 
 /**
@@ -172,7 +176,8 @@ export function callbackURLFromSearch(search: string): string {
 /** Better Auth's error code for signing in before verifying the email. */
 export const EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED";
 
-type AuthClientError = {
+/** An error as Better Auth's client returns it (`const { error } = ...`). */
+export type AuthClientError = {
   message?: string | null;
   status?: number;
   code?: string | null;
@@ -209,4 +214,86 @@ export function authErrorMessage(
   const key = error?.code ? `serverError.${error.code}` : "";
   if (has(key)) return t(key);
   return t("error.generic");
+}
+
+/**
+ * How one flow explains the errors its Better Auth calls can answer with,
+ * for `flowErrorMessage()`. Every field is optional; an empty object gives
+ * the common answers only.
+ */
+export type FlowErrorMessages = {
+  /** The flow's own message for each Better Auth error code it explains. */
+  codes?: Readonly<Record<string, string>>;
+  /**
+   * Codes whose server message is shown as it is (trimmed): the app's own
+   * plugins write those for users, such as `INVALID_USERNAME` with the
+   * reason the name was refused.
+   */
+  serverMessageCodes?: readonly string[];
+  /**
+   * The answer to a 401, saying what to sign in again for ("Sign in again
+   * to save your profile."). Without it a 401 is treated like any other
+   * error.
+   */
+  signedOut?: string;
+  /** The answer to a 429; the common "Too many attempts" message if unset. */
+  tooManyRequests?: string;
+  /**
+   * Look `codes` up before the 401 and 429 answers. Only for flows whose
+   * endpoints answer 429 with a code of their own, such as two-factor's
+   * `ACCOUNT_TEMPORARILY_LOCKED`; Better Auth's rate limiter sends none.
+   */
+  codesFirst?: boolean;
+  /** The answer to anything else; the common generic message if unset. */
+  fallback?: (error: AuthClientError | null | undefined) => string;
+};
+
+/**
+ * Turns an error from the auth client into the message one flow shows, so
+ * every form answers 401, 429 and unknown errors the same way. In order:
+ *
+ * 1. a 429 gets `tooManyRequests` (or "Too many attempts"),
+ * 2. a 401 gets `signedOut`, when the flow has one,
+ * 3. a code in `codes` gets its message (first of all with `codesFirst`),
+ * 4. a code in `serverMessageCodes` gets the server's message, if any,
+ * 5. anything else gets `fallback` (or "Something went wrong").
+ *
+ * Codes are looked up as own keys only, so a code such as `toString` never
+ * reaches `Object.prototype`. The common answers come from the translator,
+ * English by default.
+ */
+export function flowErrorMessage(
+  error: AuthClientError | null | undefined,
+  flow: FlowErrorMessages,
+  { t }: Translator = defaultTranslator,
+): string {
+  const code = error?.code;
+  const known =
+    code && flow.codes && Object.hasOwn(flow.codes, code)
+      ? flow.codes[code]
+      : undefined;
+  if (flow.codesFirst && known !== undefined) return known;
+  if (error?.status === 429) {
+    return flow.tooManyRequests ?? t("error.tooManyAttempts");
+  }
+  if (error?.status === 401 && flow.signedOut) return flow.signedOut;
+  if (known !== undefined) return known;
+  if (code && flow.serverMessageCodes?.includes(code)) {
+    const message = error?.message?.trim();
+    if (message) return message;
+  }
+  return flow.fallback ? flow.fallback(error) : t("error.generic");
+}
+
+/**
+ * Translates a table of dictionary keys by error code into the `codes` of
+ * `FlowErrorMessages`, for flows whose messages live in the dictionary.
+ */
+export function translatedCodes(
+  keys: Readonly<Record<string, MessageKey>>,
+  { t }: Translator,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(keys).map(([code, key]) => [code, t(key)]),
+  );
 }

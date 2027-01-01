@@ -1,3 +1,5 @@
+import { flowErrorMessage, type AuthClientError } from "@/lib/auth-validation";
+
 /**
  * Shared pieces of organizations (multi-tenant basics). Pure and free of
  * server-only imports, so the settings page, the header switcher and the
@@ -119,12 +121,6 @@ export function activeOrganization<T extends OrganizationSummary>(
   return organizations.find((org) => org.id === activeId) ?? null;
 }
 
-type AuthClientError = {
-  message?: string | null;
-  status?: number;
-  code?: string | null;
-};
-
 const ORGANIZATION_ERROR_MESSAGES: Record<string, string> = {
   ORGANIZATION_ALREADY_EXISTS:
     "That slug is already taken. Choose another one.",
@@ -147,15 +143,8 @@ export function isSlugTaken(error: AuthClientError | null | undefined) {
 export function organizationErrorMessage(
   error: AuthClientError | null | undefined,
 ): string {
-  if (error?.status === 429) {
-    return "Too many attempts. Wait a moment and try again.";
-  }
-  const known = error?.code
-    ? ORGANIZATION_ERROR_MESSAGES[error.code]
-    : undefined;
-  if (known) return known;
-  if (error?.code === INVALID_ORGANIZATION && error.message?.trim()) {
-    return error.message.trim();
-  }
-  return "Something went wrong. Please try again.";
+  return flowErrorMessage(error, {
+    codes: ORGANIZATION_ERROR_MESSAGES,
+    serverMessageCodes: [INVALID_ORGANIZATION],
+  });
 }

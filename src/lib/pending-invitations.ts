@@ -1,3 +1,4 @@
+import { flowErrorMessage, type AuthClientError } from "@/lib/auth-validation";
 import { roleLabel } from "@/lib/invitations";
 import { roleHasPermission } from "@/lib/permissions";
 
@@ -115,12 +116,6 @@ export function toPendingInvitationRows(
     });
 }
 
-type AuthClientError = {
-  message?: string | null;
-  status?: number;
-  code?: string | null;
-};
-
 const CANCEL_INVITATION_ERROR_MESSAGES: Record<string, string> = {
   YOU_ARE_NOT_ALLOWED_TO_CANCEL_THIS_INVITATION:
     "Only owners and admins can cancel invitations.",
@@ -134,11 +129,5 @@ const CANCEL_INVITATION_ERROR_MESSAGES: Record<string, string> = {
 export function cancelInvitationErrorMessage(
   error: AuthClientError | null | undefined,
 ): string {
-  if (error?.status === 429) {
-    return "Too many attempts. Wait a moment and try again.";
-  }
-  const known = error?.code
-    ? CANCEL_INVITATION_ERROR_MESSAGES[error.code]
-    : undefined;
-  return known ?? "Something went wrong. Please try again.";
+  return flowErrorMessage(error, { codes: CANCEL_INVITATION_ERROR_MESSAGES });
 }

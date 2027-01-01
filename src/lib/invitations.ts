@@ -1,4 +1,8 @@
-import { validateEmail } from "@/lib/auth-validation";
+import {
+  flowErrorMessage,
+  validateEmail,
+  type AuthClientError,
+} from "@/lib/auth-validation";
 import { roleHasPermission } from "@/lib/permissions";
 
 /**
@@ -93,12 +97,6 @@ export function validateInvite(values: InviteValues): InviteFieldErrors {
   return errors;
 }
 
-type AuthClientError = {
-  message?: string | null;
-  status?: number;
-  code?: string | null;
-};
-
 const INVITATION_ERROR_MESSAGES: Record<string, string> = {
   YOU_ARE_NOT_ALLOWED_TO_INVITE_USERS_TO_THIS_ORGANIZATION:
     "Only owners and admins can invite people to this organization.",
@@ -126,9 +124,5 @@ const INVITATION_ERROR_MESSAGES: Record<string, string> = {
 export function invitationErrorMessage(
   error: AuthClientError | null | undefined,
 ): string {
-  if (error?.status === 429) {
-    return "Too many attempts. Wait a moment and try again.";
-  }
-  const known = error?.code ? INVITATION_ERROR_MESSAGES[error.code] : undefined;
-  return known ?? "Something went wrong. Please try again.";
+  return flowErrorMessage(error, { codes: INVITATION_ERROR_MESSAGES });
 }
