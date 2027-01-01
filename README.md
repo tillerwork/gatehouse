@@ -74,6 +74,10 @@ the [architecture overview](./docs/architecture.md).
 - Accessible auth forms: labelled fields with linked errors and autocomplete
   hints, focus moved to the first problem after a failed submit, and submit
   buttons marked busy while a request runs
+- Auth pages in English and Spanish: sign-in, sign-up, password reset,
+  email verification and the two-factor step, with their messages, follow
+  the `locale` cookie (set by the language switch under the form), then the
+  browser's `Accept-Language`, then English; emails stay in English
 - Custom 404 and error pages with a way back home (and to the dashboard
   when signed in); the error page offers a retry and never shows error
   details
@@ -206,6 +210,30 @@ third party should not stop sign-ups or password resets. The rules live in
 `BREACHED_PASSWORD_CHECK=false` turns the check off. The unit tests and the
 end-to-end test set it so they never call the network; keep it on
 everywhere else.
+
+## Languages
+
+The auth pages (`/sign-in`, `/sign-up`, `/forgot-password`,
+`/reset-password`, `/verify-email`, `/two-factor`) and every message their
+forms show come from a small dictionary in
+[`src/lib/i18n/`](./src/lib/i18n/), with English as the default and Spanish
+as the second language. No i18n library is involved.
+
+- The language comes from the `locale` cookie when it names a supported
+  language, otherwise from the best match in `Accept-Language` (quality
+  values respected, `es-MX` counts as `es`), otherwise English.
+- The language switch under each auth page sets the cookie (one year,
+  `SameSite=Lax`, `Secure` over HTTPS) and re-renders the page.
+- Better Auth's own error messages are English. English pages show them
+  as-is; translated pages show the dictionary's text for known error codes
+  and a generic message for the rest.
+- Emails and the rest of the app are still English.
+
+To add a language, add its code to `LOCALES` in
+[`locales.ts`](./src/lib/i18n/locales.ts), a dictionary next to
+[`messages/es.ts`](./src/lib/i18n/messages/es.ts) typed as `Messages`, and an
+entry in `MESSAGES` in [`translator.ts`](./src/lib/i18n/translator.ts). The
+tests fail until it has every English key with the same placeholders.
 
 ## Sessions and cookies
 
