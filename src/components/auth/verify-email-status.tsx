@@ -4,29 +4,32 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ResendVerificationForm } from "@/components/auth/resend-verification-form";
 import { submitButtonClass } from "@/components/auth/form-field";
+import { useTranslator } from "@/components/i18n/i18n-provider";
 import {
   verifyEmailState,
   type VerifyEmailState,
 } from "@/lib/email-verification";
+import type { MessageKey } from "@/lib/i18n/translator";
 
-const copy: Record<VerifyEmailState, { title: string; body: string }> = {
-  pending: {
-    title: "Check your inbox",
-    body: "We sent a verification link to your email address. Open it to finish creating your account, then sign in.",
-  },
-  verified: {
-    title: "Email verified",
-    body: "Your email address is confirmed. You can sign in now.",
-  },
-  expired: {
-    title: "This link has expired",
-    body: "Verification links work for one hour. Enter your email to get a new one.",
-  },
-  invalid: {
-    title: "This link is not valid",
-    body: "The link may be incomplete or already replaced by a newer one. Enter your email to get a new one.",
-  },
-};
+const copy: Record<VerifyEmailState, { title: MessageKey; body: MessageKey }> =
+  {
+    pending: {
+      title: "verifyEmail.pendingTitle",
+      body: "verifyEmail.pendingBody",
+    },
+    verified: {
+      title: "verifyEmail.verifiedTitle",
+      body: "verifyEmail.verifiedBody",
+    },
+    expired: {
+      title: "verifyEmail.expiredTitle",
+      body: "verifyEmail.expiredBody",
+    },
+    invalid: {
+      title: "verifyEmail.invalidTitle",
+      body: "verifyEmail.invalidBody",
+    },
+  };
 
 /**
  * The body of `/verify-email`. Reads the outcome from the query string that
@@ -35,33 +38,34 @@ const copy: Record<VerifyEmailState, { title: string; body: string }> = {
  */
 export function VerifyEmailStatus() {
   const state = verifyEmailState(useSearchParams());
+  const { t } = useTranslator();
   const { title, body } = copy[state];
 
   return (
     <div className="flex flex-col gap-6" data-state={state}>
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">{body}</p>
+        <h1 className="text-2xl font-semibold tracking-tight">{t(title)}</h1>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">{t(body)}</p>
       </div>
       {state === "verified" ? (
         <Link href="/sign-in" className={`${submitButtonClass} text-center`}>
-          Sign in
+          {t("common.signIn")}
         </Link>
       ) : (
         <>
           {state === "pending" ? (
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Didn&apos;t get it? Check your spam folder, or send a new link.
+              {t("verifyEmail.noEmail")}
             </p>
           ) : null}
           <ResendVerificationForm />
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Already verified?{" "}
+            {t("verifyEmail.alreadyVerified")}{" "}
             <Link
               href="/sign-in"
               className="font-medium text-zinc-900 underline dark:text-zinc-100"
             >
-              Sign in
+              {t("common.signIn")}
             </Link>
           </p>
         </>

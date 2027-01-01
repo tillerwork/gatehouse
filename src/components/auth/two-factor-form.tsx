@@ -8,6 +8,7 @@ import {
   FormField,
   SubmitButton,
 } from "@/components/auth/form-field";
+import { useTranslator } from "@/components/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
 import { authErrorMessage, callbackURLFromSearch } from "@/lib/auth-validation";
 import { SIGN_IN_PATH } from "@/lib/route-protection";
@@ -34,6 +35,8 @@ const linkClass =
  */
 export function TwoFactorForm() {
   const router = useRouter();
+  const translator = useTranslator();
+  const { t } = translator;
   const [mode, setMode] = useState<Mode>("totp");
   const [fieldError, setFieldError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
@@ -53,7 +56,9 @@ export function TwoFactorForm() {
     const raw = String(new FormData(form).get("code") ?? "");
 
     const error =
-      mode === "totp" ? validateTotpCode(raw) : validateBackupCode(raw);
+      mode === "totp"
+        ? validateTotpCode(raw, translator)
+        : validateBackupCode(raw, translator);
     setFieldError(error);
     setFormError(null);
     if (error) {
@@ -71,7 +76,7 @@ export function TwoFactorForm() {
             })
           : await authClient.twoFactor.verifyBackupCode({ code: raw.trim() });
       if (apiError) {
-        setFormError(twoFactorErrorMessage(apiError));
+        setFormError(twoFactorErrorMessage(apiError, translator));
         setExpired(isTwoFactorSignInExpired(apiError));
         setPending(false);
         return;
@@ -79,7 +84,7 @@ export function TwoFactorForm() {
       // Stay pending while the next page loads, so the form can't resubmit.
       router.push(callbackURLFromSearch(window.location.search));
     } catch {
-      setFormError(authErrorMessage(null));
+      setFormError(authErrorMessage(null, translator));
       setPending(false);
     }
   }
@@ -95,7 +100,7 @@ export function TwoFactorForm() {
       {expired ? (
         <p className="text-sm">
           <Link href={SIGN_IN_PATH} className={linkClass}>
-            Back to sign in
+            {t("twoFactor.backToSignIn")}
           </Link>
         </p>
       ) : null}
@@ -104,8 +109,8 @@ export function TwoFactorForm() {
           key="totp"
           id="two-factor-code"
           name="code"
-          label="Authentication code"
-          hint={`The ${TOTP_DIGITS}-digit code from your authenticator app.`}
+          label={t("twoFactor.codeLabel")}
+          hint={t("twoFactor.codeHint", { digits: TOTP_DIGITS })}
           type="text"
           inputMode="numeric"
           autoComplete="one-time-code"
@@ -119,8 +124,8 @@ export function TwoFactorForm() {
           key="backup"
           id="two-factor-backup-code"
           name="code"
-          label="Backup code"
-          hint="One of the codes you saved when you turned on two-factor authentication. Each works once."
+          label={t("twoFactor.backupCodeLabel")}
+          hint={t("twoFactor.backupCodeHint")}
           type="text"
           autoComplete="off"
           autoCapitalize="off"
@@ -130,19 +135,19 @@ export function TwoFactorForm() {
           error={fieldError}
         />
       )}
-      <SubmitButton pending={pending} pendingLabel="Checking…">
-        Verify
+      <SubmitButton pending={pending} pendingLabel={t("twoFactor.pending")}>
+        {t("twoFactor.submit")}
       </SubmitButton>
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
         {mode === "totp" ? (
           <>
-            No access to your app?{" "}
+            {t("twoFactor.noAppAccess")}{" "}
             <button
               type="button"
               className={linkClass}
               onClick={() => switchMode("backup")}
             >
-              Use a backup code
+              {t("twoFactor.useBackupCode")}
             </button>
           </>
         ) : (
@@ -151,7 +156,7 @@ export function TwoFactorForm() {
             className={linkClass}
             onClick={() => switchMode("totp")}
           >
-            Use your authenticator app
+            {t("twoFactor.useApp")}
           </button>
         )}
       </p>

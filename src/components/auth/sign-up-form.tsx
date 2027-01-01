@@ -8,6 +8,7 @@ import {
   SubmitButton,
   focusFirstError,
 } from "@/components/auth/form-field";
+import { useTranslator } from "@/components/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
 import { VERIFY_EMAIL_PATH } from "@/lib/email-verification";
 import {
@@ -24,6 +25,8 @@ const FIELD_ORDER = ["name", "email", "password", "confirmPassword"] as const;
 
 export function SignUpForm() {
   const router = useRouter();
+  const translator = useTranslator();
+  const { t } = translator;
   const [errors, setErrors] = useState<FieldErrors<SignUpValues>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -40,7 +43,7 @@ export function SignUpForm() {
       confirmPassword: String(data.get("confirmPassword") ?? ""),
     };
 
-    const fieldErrors = validateSignUp(values);
+    const fieldErrors = validateSignUp(values, translator);
     setErrors(fieldErrors);
     setFormError(null);
     if (hasErrors(fieldErrors)) {
@@ -56,7 +59,7 @@ export function SignUpForm() {
         password: values.password,
       });
       if (error) {
-        setFormError(authErrorMessage(error));
+        setFormError(authErrorMessage(error, translator));
         setPending(false);
         return;
       }
@@ -69,7 +72,7 @@ export function SignUpForm() {
           : VERIFY_EMAIL_PATH,
       );
     } catch {
-      setFormError(authErrorMessage(null));
+      setFormError(authErrorMessage(null, translator));
       setPending(false);
     }
   }
@@ -85,7 +88,7 @@ export function SignUpForm() {
       <FormField
         id="sign-up-name"
         name="name"
-        label="Name"
+        label={t("signUp.nameLabel")}
         type="text"
         autoComplete="name"
         required
@@ -94,7 +97,7 @@ export function SignUpForm() {
       <FormField
         id="sign-up-email"
         name="email"
-        label="Email"
+        label={t("common.email")}
         type="email"
         autoComplete="email"
         inputMode="email"
@@ -104,24 +107,24 @@ export function SignUpForm() {
       <FormField
         id="sign-up-password"
         name="password"
-        label="Password"
+        label={t("common.password")}
         type="password"
         autoComplete="new-password"
         required
-        hint={`At least ${passwordPolicy.minLength} characters.`}
+        hint={t("common.passwordHint", { min: passwordPolicy.minLength })}
         error={errors.password}
       />
       <FormField
         id="sign-up-confirm-password"
         name="confirmPassword"
-        label="Confirm password"
+        label={t("signUp.confirmPasswordLabel")}
         type="password"
         autoComplete="new-password"
         required
         error={errors.confirmPassword}
       />
-      <SubmitButton pending={pending} pendingLabel="Creating account…">
-        Create account
+      <SubmitButton pending={pending} pendingLabel={t("signUp.pending")}>
+        {t("signUp.submit")}
       </SubmitButton>
     </form>
   );

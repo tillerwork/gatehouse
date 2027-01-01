@@ -1,9 +1,9 @@
 "use client";
 
 import { useId, useSyncExternalStore, type ReactNode } from "react";
+import { useTranslator } from "@/components/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
 import {
-  LAST_USED_LABEL,
   lastUsedSignInOption,
   type SignInOption,
 } from "@/lib/last-login-method";
@@ -27,10 +27,10 @@ export function useLastUsedSignIn(): SignInOption | null {
 
 /**
  * Wraps one sign-in control and, when it is the last used option, shows a
- * "Last used" badge on it. The control gets the badge's id to put in
- * `aria-describedby`, so screen readers announce "Last used" with it;
- * otherwise it gets `undefined`. The badge is fixed text: the cookie value
- * is never rendered.
+ * "Last used" badge on it, in the page's language. The control gets the
+ * badge's id to put in `aria-describedby`, so screen readers announce the
+ * badge with it; otherwise it gets `undefined`. The badge is fixed text: the
+ * cookie value is never rendered.
  */
 export function LastUsedMarker({
   option,
@@ -40,6 +40,7 @@ export function LastUsedMarker({
   children: (describedBy: string | undefined) => ReactNode;
 }) {
   const lastUsed = useLastUsedSignIn();
+  const { t } = useTranslator();
   const id = useId();
   const show = lastUsed === option;
 
@@ -51,7 +52,7 @@ export function LastUsedMarker({
           id={id}
           className="pointer-events-none absolute -top-2.5 right-3 rounded-full border border-zinc-300 bg-white px-2 text-xs leading-5 font-medium text-zinc-700 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-300"
         >
-          {LAST_USED_LABEL}
+          {t("signIn.lastUsed")}
         </span>
       ) : null}
     </div>

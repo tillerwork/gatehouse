@@ -8,6 +8,7 @@ import {
   SubmitButton,
 } from "@/components/auth/form-field";
 import { LastUsedMarker } from "@/components/auth/last-used-marker";
+import { useTranslator } from "@/components/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
 import {
   authErrorMessage,
@@ -49,6 +50,8 @@ const linkButtonClass =
  */
 export function EmailOtpForm() {
   const router = useRouter();
+  const translator = useTranslator();
+  const { t } = translator;
   const [email, setEmail] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | undefined>();
   const [codeError, setCodeError] = useState<string | undefined>();
@@ -68,12 +71,12 @@ export function EmailOtpForm() {
         type: EMAIL_OTP_SIGN_IN_TYPE,
       });
       if (result.error) {
-        setFormError(authErrorMessage(result.error));
+        setFormError(authErrorMessage(result.error, translator));
         return false;
       }
       return true;
     } catch {
-      setFormError(authErrorMessage(null));
+      setFormError(authErrorMessage(null, translator));
       return false;
     }
   }
@@ -84,7 +87,7 @@ export function EmailOtpForm() {
     const form = event.currentTarget;
     const value = String(new FormData(form).get("email") ?? "").trim();
 
-    const error = validateEmail(value);
+    const error = validateEmail(value, translator);
     setEmailError(error);
     setFormError(null);
     if (error) {
@@ -109,7 +112,7 @@ export function EmailOtpForm() {
     const form = event.currentTarget;
     const code = String(new FormData(form).get("code") ?? "");
 
-    const error = validateEmailOtp(code);
+    const error = validateEmailOtp(code, translator);
     setCodeError(error);
     setFormError(null);
     if (error) {
@@ -126,7 +129,8 @@ export function EmailOtpForm() {
       });
       if (signInError) {
         setFormError(
-          emailOtpErrorMessage(signInError) ?? authErrorMessage(signInError),
+          emailOtpErrorMessage(signInError, translator) ??
+            authErrorMessage(signInError, translator),
         );
         if (needsNewEmailOtp(signInError)) {
           const field = form.elements.namedItem("code");
@@ -138,7 +142,7 @@ export function EmailOtpForm() {
       // Stay pending while the next page loads, so the form can't resubmit.
       router.push(callbackURLFromSearch(window.location.search));
     } catch {
-      setFormError(authErrorMessage(null));
+      setFormError(authErrorMessage(null, translator));
       setPending(false);
     }
   }
@@ -172,17 +176,17 @@ export function EmailOtpForm() {
         className="flex flex-col gap-4"
       >
         <h2 id="email-otp-heading" className="text-base font-medium">
-          Sign in with a code
+          {t("emailOtp.heading")}
         </h2>
         <FormError message={formError} focusOnShow />
         <FormField
           id="email-otp-email"
           name="email"
-          label="Email"
+          label={t("common.email")}
           type="email"
           autoComplete="email"
           inputMode="email"
-          hint={`We'll email you a ${EMAIL_OTP_LENGTH}-digit code to enter here.`}
+          hint={t("emailOtp.emailHint", { length: EMAIL_OTP_LENGTH })}
           required
           error={emailError}
         />
@@ -190,11 +194,11 @@ export function EmailOtpForm() {
           {(describedBy) => (
             <SubmitButton
               pending={pending}
-              pendingLabel="Sending…"
+              pendingLabel={t("common.sending")}
               className={secondaryButtonClass}
               describedBy={describedBy}
             >
-              Email me a code
+              {t("emailOtp.submit")}
             </SubmitButton>
           )}
         </LastUsedMarker>
@@ -211,17 +215,19 @@ export function EmailOtpForm() {
       className="flex flex-col gap-4"
     >
       <h2 id="email-otp-heading" className="text-base font-medium">
-        Enter your code
+        {t("emailOtp.codeHeading")}
       </h2>
       <div role="status" aria-live="polite">
         <div className="flex flex-col gap-1 text-sm text-zinc-600 dark:text-zinc-400">
           <p className="font-medium text-zinc-900 dark:text-zinc-100">
-            {resent ? "A new code is on its way" : "Check your inbox"}
+            {resent ? t("emailOtp.resent") : t("common.checkInbox")}
           </p>
           <p>
-            If {email} has an account, a {EMAIL_OTP_LENGTH}-digit code is on its
-            way. It works once, for {VALID_MINUTES} minutes. Accounts with
-            two-factor authentication sign in with their password instead.
+            {t("emailOtp.sent", {
+              email,
+              length: EMAIL_OTP_LENGTH,
+              minutes: VALID_MINUTES,
+            })}
           </p>
         </div>
       </div>
@@ -229,7 +235,7 @@ export function EmailOtpForm() {
       <FormField
         id={CODE_FIELD_ID}
         name="code"
-        label="Code"
+        label={t("emailOtp.codeLabel")}
         type="text"
         inputMode="numeric"
         autoComplete="one-time-code"
@@ -238,8 +244,8 @@ export function EmailOtpForm() {
         required
         error={codeError}
       />
-      <SubmitButton pending={pending} pendingLabel="Signing in…">
-        Sign in
+      <SubmitButton pending={pending} pendingLabel={t("common.signingIn")}>
+        {t("common.signIn")}
       </SubmitButton>
       <div className="flex flex-wrap gap-4">
         <button
@@ -248,7 +254,7 @@ export function EmailOtpForm() {
           disabled={pending}
           className={linkButtonClass}
         >
-          Send a new code
+          {t("emailOtp.resend")}
         </button>
         <button
           type="button"
@@ -256,7 +262,7 @@ export function EmailOtpForm() {
           disabled={pending}
           className={linkButtonClass}
         >
-          Use a different email
+          {t("emailOtp.changeEmail")}
         </button>
       </div>
     </form>

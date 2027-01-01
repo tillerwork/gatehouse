@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { VerifyEmailStatus } from "@/components/auth/verify-email-status";
+import { getRequestTranslator } from "@/lib/i18n/request-locale";
 import { siteConfig } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: `Verify your email · ${siteConfig.name}`,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getRequestTranslator();
+  return {
+    title: `${t("verifyEmail.pageTitle")} · ${siteConfig.name}`,
+  };
+}
 
 /**
  * Where sign-up sends new users, and where every verification link lands
