@@ -1,3 +1,5 @@
+import { flowErrorMessage, type AuthClientError } from "@/lib/auth-validation";
+
 /**
  * Shared pieces of profile settings (display name and avatar). Pure and free
  * of server-only imports, so the profile form and the auth server use the
@@ -93,28 +95,12 @@ export function profileUpdate(values: ProfileValues): {
   return { name: values.name.trim(), image: image || null };
 }
 
-type ProfileError = {
-  code?: string | null;
-  message?: string | null;
-  status?: number;
-};
-
 /** What the form shows for a failed `/update-user` request. */
 export function profileErrorMessage(
-  error: ProfileError | null | undefined,
+  error: AuthClientError | null | undefined,
 ): string {
-  if (error?.status === 429) {
-    return "Too many attempts. Wait a moment and try again.";
-  }
-  if (error?.status === 401) {
-    return "Your session has ended. Sign in again to save your profile.";
-  }
-  if (
-    (error?.code === INVALID_PROFILE_NAME ||
-      error?.code === INVALID_AVATAR_URL) &&
-    error.message
-  ) {
-    return error.message;
-  }
-  return "Something went wrong. Please try again.";
+  return flowErrorMessage(error, {
+    signedOut: "Your session has ended. Sign in again to save your profile.",
+    serverMessageCodes: [INVALID_PROFILE_NAME, INVALID_AVATAR_URL],
+  });
 }

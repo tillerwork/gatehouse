@@ -1,4 +1,9 @@
-import { authErrorMessage } from "@/lib/auth-validation";
+import {
+  authErrorMessage,
+  flowErrorMessage,
+  translatedCodes,
+  type AuthClientError,
+} from "@/lib/auth-validation";
 import {
   defaultTranslator,
   type MessageKey,
@@ -103,11 +108,7 @@ export function browserSupportsPasskeys(
 }
 
 /** An error from Better Auth's passkey client or the passkey endpoints. */
-export type PasskeyClientError = {
-  message?: string | null;
-  status?: number;
-  code?: string | null;
-};
+export type PasskeyClientError = AuthClientError;
 
 /** The error codes Better Auth's client gives a ceremony the user ended. */
 const CANCELLED_CODES = new Set(["ERROR_CEREMONY_ABORTED", "AUTH_CANCELLED"]);
@@ -151,13 +152,17 @@ export function passkeyErrorMessage(
   error: PasskeyClientError | null | undefined,
   translator: Translator = defaultTranslator,
 ): string {
-  if (error?.status === 429) return authErrorMessage(error, translator);
-  if (error?.code === INVALID_PASSKEY_NAME) {
-    return translator.t("passkey.nameRule", { max: PASSKEY_NAME_MAX_LENGTH });
-  }
-  const key =
-    error?.code && Object.hasOwn(PASSKEY_ERROR_KEYS, error.code)
-      ? PASSKEY_ERROR_KEYS[error.code]
-      : undefined;
-  return key ? translator.t(key) : authErrorMessage(error, translator);
+  return flowErrorMessage(
+    error,
+    {
+      codes: {
+        ...translatedCodes(PASSKEY_ERROR_KEYS, translator),
+        [INVALID_PASSKEY_NAME]: translator.t("passkey.nameRule", {
+          max: PASSKEY_NAME_MAX_LENGTH,
+        }),
+      },
+      fallback: (error) => authErrorMessage(error, translator),
+    },
+    translator,
+  );
 }
