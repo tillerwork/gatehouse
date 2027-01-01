@@ -9,6 +9,7 @@ import {
   focusFirstError,
   submitButtonClass,
 } from "@/components/auth/form-field";
+import { useTranslator } from "@/components/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
 import {
   INVALID_TOKEN,
@@ -33,6 +34,8 @@ type Outcome = "form" | "done" | "invalid";
  * A token that is unknown, used or expired gets a link to ask for a new one.
  */
 export function ResetPasswordForm({ token }: { token: string }) {
+  const translator = useTranslator();
+  const { t } = translator;
   const [errors, setErrors] = useState<FieldErrors<ResetPasswordValues>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Outcome>("form");
@@ -48,7 +51,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
       confirmPassword: String(data.get("confirmPassword") ?? ""),
     };
 
-    const fieldErrors = validateResetPassword(values);
+    const fieldErrors = validateResetPassword(values, translator);
     setErrors(fieldErrors);
     setFormError(null);
     if (hasErrors(fieldErrors)) {
@@ -66,13 +69,13 @@ export function ResetPasswordForm({ token }: { token: string }) {
         if (error.code === INVALID_TOKEN) {
           setOutcome("invalid");
         } else {
-          setFormError(authErrorMessage(error));
+          setFormError(authErrorMessage(error, translator));
         }
         return;
       }
       setOutcome("done");
     } catch {
-      setFormError(authErrorMessage(null));
+      setFormError(authErrorMessage(null, translator));
     } finally {
       setPending(false);
     }
@@ -82,11 +85,10 @@ export function ResetPasswordForm({ token }: { token: string }) {
     return (
       <div role="status" className="flex flex-col gap-4">
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Your password has been changed and you have been signed out on every
-          device. Sign in with your new password.
+          {t("resetPassword.done")}
         </p>
         <Link href="/sign-in" className={`${submitButtonClass} text-center`}>
-          Sign in
+          {t("common.signIn")}
         </Link>
       </div>
     );
@@ -96,9 +98,9 @@ export function ResetPasswordForm({ token }: { token: string }) {
     return (
       <div role="alert" className="flex flex-col gap-4">
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          This reset link has expired or was already used.{" "}
+          {t("resetPassword.linkExpired")}{" "}
           <Link href={FORGOT_PASSWORD_PATH} className={linkClass}>
-            Ask for a new link
+            {t("resetPassword.askForNewLink")}
           </Link>
         </p>
       </div>
@@ -116,24 +118,24 @@ export function ResetPasswordForm({ token }: { token: string }) {
       <FormField
         id="reset-password-password"
         name="password"
-        label="New password"
+        label={t("resetPassword.newPasswordLabel")}
         type="password"
         autoComplete="new-password"
         required
-        hint={`At least ${passwordPolicy.minLength} characters.`}
+        hint={t("common.passwordHint", { min: passwordPolicy.minLength })}
         error={errors.password}
       />
       <FormField
         id="reset-password-confirm-password"
         name="confirmPassword"
-        label="Confirm new password"
+        label={t("resetPassword.confirmPasswordLabel")}
         type="password"
         autoComplete="new-password"
         required
         error={errors.confirmPassword}
       />
-      <SubmitButton pending={pending} pendingLabel="Saving…">
-        Set new password
+      <SubmitButton pending={pending} pendingLabel={t("resetPassword.pending")}>
+        {t("resetPassword.submit")}
       </SubmitButton>
     </form>
   );

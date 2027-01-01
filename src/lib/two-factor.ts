@@ -1,4 +1,9 @@
 import { authErrorMessage, safeCallbackURL } from "@/lib/auth-validation";
+import {
+  defaultTranslator,
+  type MessageKey,
+  type Translator,
+} from "@/lib/i18n/translator";
 
 /**
  * Shared pieces of two-factor authentication (TOTP with backup codes). Pure
@@ -112,18 +117,24 @@ export function normalizeTotpCode(code: string): string {
 }
 
 /** Checks a TOTP code before it is sent; the server does the real check. */
-export function validateTotpCode(code: string): string | undefined {
+export function validateTotpCode(
+  code: string,
+  { t }: Translator = defaultTranslator,
+): string | undefined {
   const normalized = normalizeTotpCode(code);
-  if (!normalized) return "Enter the code from your authenticator app.";
+  if (!normalized) return t("twoFactor.codeRequired");
   if (!new RegExp(`^\\d{${TOTP_DIGITS}}$`).test(normalized)) {
-    return `Enter the ${TOTP_DIGITS}-digit code from your authenticator app.`;
+    return t("twoFactor.codeFormat", { digits: TOTP_DIGITS });
   }
   return undefined;
 }
 
 /** Checks a backup code before it is sent (Better Auth's `xxxxx-xxxxx`). */
-export function validateBackupCode(code: string): string | undefined {
-  if (!code.trim()) return "Enter one of your backup codes.";
+export function validateBackupCode(
+  code: string,
+  { t }: Translator = defaultTranslator,
+): string | undefined {
+  if (!code.trim()) return t("twoFactor.backupCodeRequired");
   return undefined;
 }
 
@@ -134,23 +145,19 @@ type AuthClientError = {
 };
 
 /**
- * Messages for the errors the 2FA endpoints answer with. Anything else falls
- * back to `authErrorMessage`.
+ * The dictionary keys for the errors the 2FA endpoints answer with. Anything
+ * else falls back to `authErrorMessage`.
  */
-const TWO_FACTOR_ERROR_MESSAGES: Record<string, string> = {
-  INVALID_CODE: "That code is not right. Check your app and try again.",
-  INVALID_BACKUP_CODE:
-    "That backup code is not right, or it has already been used.",
-  INVALID_TWO_FACTOR_COOKIE:
-    "Your sign-in has expired. Sign in again with your email and password.",
+const TWO_FACTOR_ERROR_KEYS: Record<string, MessageKey> = {
+  INVALID_CODE: "twoFactorError.INVALID_CODE",
+  INVALID_BACKUP_CODE: "twoFactorError.INVALID_BACKUP_CODE",
+  INVALID_TWO_FACTOR_COOKIE: "twoFactorError.INVALID_TWO_FACTOR_COOKIE",
   TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE:
-    "Too many wrong codes. Sign in again with your email and password.",
-  ACCOUNT_TEMPORARILY_LOCKED:
-    "Too many wrong codes. Your account is locked for a few minutes; try again later.",
-  INVALID_PASSWORD: "That password is not right.",
-  SESSION_NOT_FRESH:
-    "For your security, sign out and sign in again before changing this.",
-  TOTP_ALREADY_ENABLED: "Two-factor authentication is already on.",
+    "twoFactorError.TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE",
+  ACCOUNT_TEMPORARILY_LOCKED: "twoFactorError.ACCOUNT_TEMPORARILY_LOCKED",
+  INVALID_PASSWORD: "twoFactorError.INVALID_PASSWORD",
+  SESSION_NOT_FRESH: "twoFactorError.SESSION_NOT_FRESH",
+  TOTP_ALREADY_ENABLED: "twoFactorError.TOTP_ALREADY_ENABLED",
 };
 
 /** True when the user must start over at `/sign-in`. */
@@ -166,7 +173,11 @@ export function isTwoFactorSignInExpired(
 /** Turns an error from a 2FA call into a message for the form. */
 export function twoFactorErrorMessage(
   error: AuthClientError | null | undefined,
+  translator: Translator = defaultTranslator,
 ): string {
-  const known = error?.code ? TWO_FACTOR_ERROR_MESSAGES[error.code] : undefined;
-  return known ?? authErrorMessage(error);
+  const key =
+    error?.code && Object.hasOwn(TWO_FACTOR_ERROR_KEYS, error.code)
+      ? TWO_FACTOR_ERROR_KEYS[error.code]
+      : undefined;
+  return key ? translator.t(key) : authErrorMessage(error, translator);
 }

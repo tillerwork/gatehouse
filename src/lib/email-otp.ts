@@ -1,3 +1,5 @@
+import { defaultTranslator, type Translator } from "@/lib/i18n/translator";
+
 /**
  * Shared pieces of the email code (email OTP) sign-in flow. Pure and free of
  * server-only imports, so the sign-in page and the auth server both use
@@ -74,8 +76,14 @@ export const EMAIL_OTP_INVALID_TYPE = "INVALID_OTP_TYPE";
  */
 export const EMAIL_OTP_TWO_FACTOR_REQUIRED = "TWO_FACTOR_REQUIRED";
 
-/** Shown when the code field is empty or not `EMAIL_OTP_LENGTH` digits. */
-export const INVALID_CODE_FORMAT_MESSAGE = `Enter the ${EMAIL_OTP_LENGTH}-digit code from the email.`;
+/**
+ * Shown when the code field is empty or not `EMAIL_OTP_LENGTH` digits (the
+ * English text; `validateEmailOtp` gives it in the page's language).
+ */
+export const INVALID_CODE_FORMAT_MESSAGE = defaultTranslator.t(
+  "emailOtp.invalidFormat",
+  { length: EMAIL_OTP_LENGTH },
+);
 
 /**
  * The code as typed, without the spaces and dashes people add when they
@@ -86,11 +94,14 @@ export function normalizeEmailOtp(input: string): string {
 }
 
 /** A message for a code that cannot be right, or `undefined` when it may be. */
-export function validateEmailOtp(code: string): string | undefined {
+export function validateEmailOtp(
+  code: string,
+  { t }: Translator = defaultTranslator,
+): string | undefined {
   const pattern = new RegExp(`^\\d{${EMAIL_OTP_LENGTH}}$`);
   return pattern.test(normalizeEmailOtp(code))
     ? undefined
-    : INVALID_CODE_FORMAT_MESSAGE;
+    : t("emailOtp.invalidFormat", { length: EMAIL_OTP_LENGTH });
 }
 
 /** The parts of an auth client error the messages below read. */
@@ -108,18 +119,19 @@ type EmailOtpError = {
  */
 export function emailOtpErrorMessage(
   error: EmailOtpError | null | undefined,
+  { t }: Translator = defaultTranslator,
 ): string | null {
   switch (error?.code) {
     case "INVALID_OTP":
-      return "That code is not right. Check the email and try again.";
+      return t("emailOtpError.INVALID_OTP");
     case "OTP_EXPIRED":
-      return "That code has expired. Ask for a new one.";
+      return t("emailOtpError.OTP_EXPIRED");
     case "TOO_MANY_ATTEMPTS":
-      return "Too many wrong codes. Ask for a new one.";
+      return t("emailOtpError.TOO_MANY_ATTEMPTS");
     case EMAIL_OTP_TWO_FACTOR_REQUIRED:
-      return "This account uses two-factor authentication, so sign-in codes are turned off for it. Sign in with your password and code.";
+      return t("emailOtpError.TWO_FACTOR_REQUIRED");
     case "BANNED_USER":
-      return "This account is suspended, so it cannot sign in. Contact support if you think this is a mistake.";
+      return t("error.banned");
     default:
       return null;
   }

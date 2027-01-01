@@ -6,6 +6,7 @@ import {
   FormField,
   SubmitButton,
 } from "@/components/auth/form-field";
+import { useTranslator } from "@/components/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
 import { authErrorMessage, validateEmail } from "@/lib/auth-validation";
 import { RESET_PASSWORD_PATH } from "@/lib/password-reset";
@@ -16,6 +17,8 @@ import { RESET_PASSWORD_PATH } from "@/lib/password-reset";
  * the form cannot be used to find out who has signed up.
  */
 export function ForgotPasswordForm() {
+  const translator = useTranslator();
+  const { t } = translator;
   const [emailError, setEmailError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -27,7 +30,7 @@ export function ForgotPasswordForm() {
     const form = event.currentTarget;
     const email = String(new FormData(form).get("email") ?? "").trim();
 
-    const error = validateEmail(email);
+    const error = validateEmail(email, translator);
     setEmailError(error);
     setFormError(null);
     setSent(false);
@@ -45,12 +48,12 @@ export function ForgotPasswordForm() {
         redirectTo: RESET_PASSWORD_PATH,
       });
       if (result.error) {
-        setFormError(authErrorMessage(result.error));
+        setFormError(authErrorMessage(result.error, translator));
       } else {
         setSent(true);
       }
     } catch {
-      setFormError(authErrorMessage(null));
+      setFormError(authErrorMessage(null, translator));
     } finally {
       setPending(false);
     }
@@ -67,21 +70,20 @@ export function ForgotPasswordForm() {
       <FormField
         id="forgot-password-email"
         name="email"
-        label="Email"
+        label={t("common.email")}
         type="email"
         autoComplete="email"
         inputMode="email"
         required
         error={emailError}
       />
-      <SubmitButton pending={pending} pendingLabel="Sending…">
-        Send reset link
+      <SubmitButton pending={pending} pendingLabel={t("common.sending")}>
+        {t("forgotPassword.submit")}
       </SubmitButton>
       <div role="status" aria-live="polite">
         {sent ? (
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            If that address has an account, a reset link is on its way. It works
-            once, for one hour.
+            {t("forgotPassword.sent")}
           </p>
         ) : null}
       </div>

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { FormError } from "@/components/auth/form-field";
 import { LastUsedMarker } from "@/components/auth/last-used-marker";
 import { usePasskeySupport } from "@/components/auth/use-passkey-support";
+import { useTranslator } from "@/components/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
 import { callbackURLFromSearch } from "@/lib/auth-validation";
 import { isPasskeyCancelled, passkeyErrorMessage } from "@/lib/passkey";
@@ -24,6 +25,8 @@ const buttonClass =
 export function PasskeySignIn() {
   const router = useRouter();
   const supported = usePasskeySupport();
+  const translator = useTranslator();
+  const { t } = translator;
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -39,9 +42,9 @@ export function PasskeySignIn() {
       const result = await authClient.signIn.passkey();
       if (result?.error) {
         if (isPasskeyCancelled(result.error)) {
-          setStatus("Passkey sign-in was cancelled.");
+          setStatus(t("passkey.cancelled"));
         } else {
-          setError(passkeyErrorMessage(result.error));
+          setError(passkeyErrorMessage(result.error, translator));
         }
         setPending(false);
         return;
@@ -49,7 +52,7 @@ export function PasskeySignIn() {
       // Stay pending while the next page loads, so it can't run twice.
       router.push(callbackURLFromSearch(window.location.search));
     } catch {
-      setError(passkeyErrorMessage(null));
+      setError(passkeyErrorMessage(null, translator));
       setPending(false);
     }
   }
@@ -66,7 +69,7 @@ export function PasskeySignIn() {
             aria-describedby={describedBy}
             onClick={handleClick}
           >
-            {pending ? "Waiting for your passkey…" : "Sign in with a passkey"}
+            {pending ? t("passkey.waiting") : t("passkey.signIn")}
           </button>
         )}
       </LastUsedMarker>

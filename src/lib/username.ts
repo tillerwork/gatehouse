@@ -1,3 +1,5 @@
+import { defaultTranslator } from "@/lib/i18n/translator";
+
 /**
  * Shared pieces of username sign-in. Pure and free of server-only imports,
  * so the profile form, the sign-in form and the auth server use the same
@@ -151,8 +153,9 @@ export function usernameErrorMessage(
 }
 
 /** The one message the sign-in form shows for a wrong identifier or password. */
-export const INVALID_CREDENTIALS_MESSAGE =
-  "Invalid email, username or password";
+export const INVALID_CREDENTIALS_MESSAGE = defaultTranslator.t(
+  "error.invalidCredentials",
+);
 
 /**
  * True for the sign-in failures that only mean "these do not match": the

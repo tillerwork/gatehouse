@@ -3,21 +3,26 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { SignUpForm } from "@/components/auth/sign-up-form";
 import { SocialSignIn } from "@/components/auth/social-sign-in";
+import { getRequestTranslator } from "@/lib/i18n/request-locale";
 import { siteConfig } from "@/lib/site";
 
-export const metadata: Metadata = {
-  title: `Create an account · ${siteConfig.name}`,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getRequestTranslator();
+  return {
+    title: `${t("signUp.title")} · ${siteConfig.name}`,
+  };
+}
 
-export default function SignUpPage() {
+export default async function SignUpPage() {
+  const { t } = await getRequestTranslator();
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">
-          Create an account
+          {t("signUp.title")}
         </h1>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Sign up with your name, email and a password.
+          {t("signUp.subtitle")}
         </p>
       </div>
       <Suspense fallback={null}>
@@ -25,12 +30,12 @@ export default function SignUpPage() {
       </Suspense>
       <SignUpForm />
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        Already have an account?{" "}
+        {t("signUp.haveAccount")}{" "}
         <Link
           href="/sign-in"
           className="font-medium text-zinc-900 underline dark:text-zinc-100"
         >
-          Sign in
+          {t("common.signIn")}
         </Link>
       </p>
     </div>

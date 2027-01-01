@@ -1,3 +1,4 @@
+import { defaultTranslator, type Translator } from "@/lib/i18n/translator";
 import { passwordPolicy } from "@/lib/password-policy";
 
 /**
@@ -6,7 +7,8 @@ import { passwordPolicy } from "@/lib/password-policy";
  * and is the only real authority.
  *
  * Everything here is pure and has no server-only imports, so it runs in the
- * browser and is unit tested directly.
+ * browser and is unit tested directly. Each message helper takes the page's
+ * `Translator` as its last argument; it defaults to English.
  */
 
 export type SignInValues = {
@@ -39,79 +41,89 @@ export const NAME_MAX_LENGTH = 100;
 // no whitespace. The server and the verification email do the real check.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function validateEmail(email: string): string | undefined {
+export function validateEmail(
+  email: string,
+  { t }: Translator = defaultTranslator,
+): string | undefined {
   const trimmed = email.trim();
-  if (!trimmed) return "Enter your email address.";
-  if (!EMAIL_PATTERN.test(trimmed)) {
-    return "Enter a valid email address, like name@example.com.";
-  }
+  if (!trimmed) return t("validation.emailRequired");
+  if (!EMAIL_PATTERN.test(trimmed)) return t("validation.emailInvalid");
   return undefined;
 }
 
 /** Length rules for a new password, matching the server's `passwordPolicy`. */
-export function validateNewPassword(password: string): string | undefined {
-  if (!password) return "Enter a password.";
+export function validateNewPassword(
+  password: string,
+  { t }: Translator = defaultTranslator,
+): string | undefined {
+  if (!password) return t("validation.newPasswordRequired");
   if (password.length < passwordPolicy.minLength) {
-    return `Use at least ${passwordPolicy.minLength} characters.`;
+    return t("validation.tooShort", { min: passwordPolicy.minLength });
   }
   if (password.length > passwordPolicy.maxLength) {
-    return `Use at most ${passwordPolicy.maxLength} characters.`;
+    return t("validation.tooLong", { max: passwordPolicy.maxLength });
   }
   return undefined;
 }
 
 export function validateSignIn(
   values: SignInValues,
+  translator: Translator = defaultTranslator,
 ): FieldErrors<SignInValues> {
+  const { t } = translator;
   const errors: FieldErrors<SignInValues> = {};
   const identifier = values.identifier.trim();
   if (!identifier) {
-    errors.identifier = "Enter your email or username.";
+    errors.identifier = t("validation.identifierRequired");
   } else if (identifier.includes("@")) {
     // Only emails get a format check. A username that breaks the rules
     // cannot belong to anyone, so the server's "invalid email, username or
     // password" is the right answer for it.
-    const email = validateEmail(identifier);
+    const email = validateEmail(identifier, translator);
     if (email) errors.identifier = email;
   }
   // Only presence is checked: an existing password is whatever the server
   // accepts, and hinting at length rules here would leak nothing useful.
-  if (!values.password) errors.password = "Enter your password.";
+  if (!values.password) errors.password = t("validation.passwordRequired");
   return errors;
 }
 
 export function validateSignUp(
   values: SignUpValues,
+  translator: Translator = defaultTranslator,
 ): FieldErrors<SignUpValues> {
+  const { t } = translator;
   const errors: FieldErrors<SignUpValues> = {};
   const name = values.name.trim();
   if (!name) {
-    errors.name = "Enter your name.";
+    errors.name = t("validation.nameRequired");
   } else if (name.length > NAME_MAX_LENGTH) {
-    errors.name = `Use at most ${NAME_MAX_LENGTH} characters.`;
+    errors.name = t("validation.tooLong", { max: NAME_MAX_LENGTH });
   }
-  const email = validateEmail(values.email);
+  const email = validateEmail(values.email, translator);
   if (email) errors.email = email;
-  const password = validateNewPassword(values.password);
+  const password = validateNewPassword(values.password, translator);
   if (password) errors.password = password;
   if (!values.confirmPassword) {
-    errors.confirmPassword = "Enter your password again.";
+    errors.confirmPassword = t("validation.confirmPasswordRequired");
   } else if (values.confirmPassword !== values.password) {
-    errors.confirmPassword = "Passwords do not match.";
+    errors.confirmPassword = t("validation.passwordsMismatch");
   }
   return errors;
 }
 
 export function validateResetPassword(
   values: ResetPasswordValues,
+  translator: Translator = defaultTranslator,
 ): FieldErrors<ResetPasswordValues> {
+  const { t } = translator;
   const errors: FieldErrors<ResetPasswordValues> = {};
-  const password = validateNewPassword(values.password);
+  const password = validateNewPassword(values.password, translator);
   if (password) errors.password = password;
   if (!values.confirmPassword) {
-    errors.confirmPassword = "Enter your new password again.";
+    errors.confirmPassword = t("validation.confirmNewPasswordRequired");
   } else if (values.confirmPassword !== values.password) {
-    errors.confirmPassword = "Passwords do not match.";
+    errors.confirmPassword = t("validation.passwordsMismatch");
   }
   return errors;
 }
@@ -175,19 +187,26 @@ export function isEmailNotVerified(
 
 /**
  * Turns an error from the auth client into a message for the form. Better
- * Auth's messages are written for end users ("Invalid email or password"),
- * so they are shown as-is; a network failure or an error without a message
- * gets a generic fallback.
+ * Auth's messages are written for end users ("Invalid email or password")
+ * but only in English, so:
+ *
+ * - 429 and an unverified email get the app's own message in any language.
+ * - In English, Better Auth's message is shown as-is.
+ * - In other languages, a code the dictionary knows (`serverError.<CODE>`)
+ *   gets its translation, and any other code the generic message, so no
+ *   English text from the server appears on a translated page.
+ * - A network failure or an error without a message gets the generic
+ *   message.
  */
 export function authErrorMessage(
   error: AuthClientError | null | undefined,
+  { locale, t, has }: Translator = defaultTranslator,
 ): string {
-  if (error?.status === 429) {
-    return "Too many attempts. Wait a moment and try again.";
-  }
-  if (isEmailNotVerified(error)) {
-    return "Verify your email address before signing in. Check your inbox for the link.";
-  }
+  if (error?.status === 429) return t("error.tooManyAttempts");
+  if (isEmailNotVerified(error)) return t("error.emailNotVerified");
   const message = error?.message?.trim();
-  return message || "Something went wrong. Please try again.";
+  if (locale === "en" && message) return message;
+  const key = error?.code ? `serverError.${error.code}` : "";
+  if (has(key)) return t(key);
+  return t("error.generic");
 }

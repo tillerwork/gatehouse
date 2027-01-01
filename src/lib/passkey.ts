@@ -1,4 +1,9 @@
 import { authErrorMessage } from "@/lib/auth-validation";
+import {
+  defaultTranslator,
+  type MessageKey,
+  type Translator,
+} from "@/lib/i18n/translator";
 
 /**
  * Shared pieces of the passkey (WebAuthn) flow. Pure and free of server-only
@@ -55,7 +60,9 @@ export const PASSKEY_PATHS = {
 export const INVALID_PASSKEY_NAME = "INVALID_PASSKEY_NAME";
 
 /** Shown under the name field and sent with a 400 for a bad name. */
-export const PASSKEY_NAME_MESSAGE = `Give the passkey a name of 1 to ${PASSKEY_NAME_MAX_LENGTH} characters.`;
+export const PASSKEY_NAME_MESSAGE = defaultTranslator.t("passkey.nameRule", {
+  max: PASSKEY_NAME_MAX_LENGTH,
+});
 
 /**
  * The relying party every passkey is made for: the host name and origin of
@@ -123,32 +130,34 @@ export function isPasskeyCancelled(
   );
 }
 
-/** Messages for the passkey errors users can do something about. */
-const PASSKEY_ERROR_MESSAGES: Record<string, string> = {
-  SESSION_NOT_FRESH:
-    "For your security, sign out and sign in again before adding a passkey.",
+/** Dictionary keys for the passkey errors users can do something about. */
+const PASSKEY_ERROR_KEYS: Record<string, MessageKey> = {
+  SESSION_NOT_FRESH: "passkeyError.SESSION_NOT_FRESH",
   ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED:
-    "This passkey is already on your account.",
-  PREVIOUSLY_REGISTERED: "This passkey is already on your account.",
-  FAILED_TO_VERIFY_REGISTRATION:
-    "The passkey could not be added. Make sure your device asks for your fingerprint, face or PIN, then try again.",
-  PASSKEY_NOT_FOUND:
-    "That passkey is not on any account here. Sign in another way, then add it in your security settings.",
-  AUTHENTICATION_FAILED:
-    "That passkey did not work. Try again, or sign in another way.",
-  CHALLENGE_NOT_FOUND: "That took too long. Try again.",
-  [INVALID_PASSKEY_NAME]: PASSKEY_NAME_MESSAGE,
+    "passkeyError.PREVIOUSLY_REGISTERED",
+  PREVIOUSLY_REGISTERED: "passkeyError.PREVIOUSLY_REGISTERED",
+  FAILED_TO_VERIFY_REGISTRATION: "passkeyError.FAILED_TO_VERIFY_REGISTRATION",
+  PASSKEY_NOT_FOUND: "passkeyError.PASSKEY_NOT_FOUND",
+  AUTHENTICATION_FAILED: "passkeyError.AUTHENTICATION_FAILED",
+  CHALLENGE_NOT_FOUND: "passkeyError.CHALLENGE_NOT_FOUND",
 };
 
 /**
- * Turns a passkey error into a message for the page: the cases above get
- * plain advice, anything else goes through `authErrorMessage` (which also
- * covers 429 and network failures).
+ * Turns a passkey error into a message for the page: the cases above (and a
+ * bad name) get plain advice, anything else goes through `authErrorMessage`
+ * (which also covers 429 and network failures).
  */
 export function passkeyErrorMessage(
   error: PasskeyClientError | null | undefined,
+  translator: Translator = defaultTranslator,
 ): string {
-  if (error?.status === 429) return authErrorMessage(error);
-  const known = error?.code ? PASSKEY_ERROR_MESSAGES[error.code] : undefined;
-  return known ?? authErrorMessage(error);
+  if (error?.status === 429) return authErrorMessage(error, translator);
+  if (error?.code === INVALID_PASSKEY_NAME) {
+    return translator.t("passkey.nameRule", { max: PASSKEY_NAME_MAX_LENGTH });
+  }
+  const key =
+    error?.code && Object.hasOwn(PASSKEY_ERROR_KEYS, error.code)
+      ? PASSKEY_ERROR_KEYS[error.code]
+      : undefined;
+  return key ? translator.t(key) : authErrorMessage(error, translator);
 }

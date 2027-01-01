@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ResetPasswordForm } from "@/components/auth/reset-password-form";
 import { submitButtonClass } from "@/components/auth/form-field";
+import { useTranslator } from "@/components/i18n/i18n-provider";
 import { FORGOT_PASSWORD_PATH, resetPasswordState } from "@/lib/password-reset";
 
 /**
@@ -14,24 +15,24 @@ import { FORGOT_PASSWORD_PATH, resetPasswordState } from "@/lib/password-reset";
  */
 export function ResetPasswordStatus() {
   const result = resetPasswordState(useSearchParams());
+  const { t } = useTranslator();
 
   if (result.state === "invalid") {
     return (
       <div className="flex flex-col gap-6" data-state="invalid">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">
-            This link is not valid
+            {t("resetPassword.invalidTitle")}
           </h1>
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Reset links work once, for one hour. The link may have expired, been
-            used already or been copied incompletely.
+            {t("resetPassword.invalidBody")}
           </p>
         </div>
         <Link
           href={FORGOT_PASSWORD_PATH}
           className={`${submitButtonClass} text-center`}
         >
-          Ask for a new link
+          {t("resetPassword.askForNewLink")}
         </Link>
       </div>
     );
@@ -41,10 +42,10 @@ export function ResetPasswordStatus() {
     <div className="flex flex-col gap-6" data-state="ready">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">
-          Choose a new password
+          {t("resetPassword.title")}
         </h1>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Setting a new password signs you out on every device.
+          {t("resetPassword.subtitle")}
         </p>
       </div>
       <ResetPasswordForm token={result.token} />

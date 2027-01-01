@@ -4,8 +4,10 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { FormError } from "@/components/auth/form-field";
 import { LastUsedMarker } from "@/components/auth/last-used-marker";
+import { useTranslator } from "@/components/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
 import { authErrorMessage, callbackURLFromSearch } from "@/lib/auth-validation";
+import { defaultTranslator, type Translator } from "@/lib/i18n/translator";
 import { isMagicLinkError } from "@/lib/magic-link";
 import {
   socialProviderLabels,
@@ -17,10 +19,13 @@ import {
  * the user back from a failed OAuth sign-in. Codes are not shown verbatim:
  * they come from the URL, so anyone could put text there.
  */
-export function oauthErrorMessage(code: string | null): string | null {
+export function oauthErrorMessage(
+  code: string | null,
+  { t }: Translator = defaultTranslator,
+): string | null {
   if (!code) return null;
-  if (code === "access_denied") return "Sign-in was cancelled.";
-  return "We couldn't sign you in with that account. Please try again.";
+  if (code === "access_denied") return t("social.cancelled");
+  return t("social.failed");
 }
 
 const socialButtonClass =
@@ -38,6 +43,8 @@ export function SocialSignInButtons({
 }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const translator = useTranslator();
+  const { t } = translator;
   const [pending, setPending] = useState<SocialProvider | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,7 +54,7 @@ export function SocialSignInButtons({
     error ??
     (isMagicLinkError(searchParams)
       ? null
-      : oauthErrorMessage(searchParams.get("error")));
+      : oauthErrorMessage(searchParams.get("error"), translator));
 
   async function signInWith(provider: SocialProvider) {
     if (pending) return;
@@ -63,12 +70,12 @@ export function SocialSignInButtons({
         errorCallbackURL: pathname,
       });
       if (error) {
-        setError(authErrorMessage(error));
+        setError(authErrorMessage(error, translator));
         setPending(null);
       }
       // On success the browser is leaving; stay pending so it can't resubmit.
     } catch {
-      setError(authErrorMessage(null));
+      setError(authErrorMessage(null, translator));
       setPending(null);
     }
   }
@@ -88,8 +95,12 @@ export function SocialSignInButtons({
                 className={socialButtonClass}
               >
                 {pending === provider
-                  ? `Redirecting to ${socialProviderLabels[provider]}…`
-                  : `Continue with ${socialProviderLabels[provider]}`}
+                  ? t("social.redirecting", {
+                      provider: socialProviderLabels[provider],
+                    })
+                  : t("social.continueWith", {
+                      provider: socialProviderLabels[provider],
+                    })}
               </button>
             )}
           </LastUsedMarker>
@@ -100,7 +111,7 @@ export function SocialSignInButtons({
         className="flex items-center gap-3 text-sm text-zinc-600 dark:text-zinc-400"
       >
         <span className="h-px flex-1 bg-zinc-300 dark:bg-zinc-700" />
-        or
+        {t("common.or")}
         <span className="h-px flex-1 bg-zinc-300 dark:bg-zinc-700" />
       </div>
     </div>

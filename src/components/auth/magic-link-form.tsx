@@ -7,6 +7,7 @@ import {
   SubmitButton,
 } from "@/components/auth/form-field";
 import { LastUsedMarker } from "@/components/auth/last-used-marker";
+import { useTranslator } from "@/components/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
 import {
   authErrorMessage,
@@ -32,6 +33,8 @@ const secondaryButtonClass =
  * them to.
  */
 export function MagicLinkForm() {
+  const translator = useTranslator();
+  const { t } = translator;
   const [emailError, setEmailError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -43,7 +46,7 @@ export function MagicLinkForm() {
     const form = event.currentTarget;
     const email = String(new FormData(form).get("email") ?? "").trim();
 
-    const error = validateEmail(email);
+    const error = validateEmail(email, translator);
     setEmailError(error);
     setFormError(null);
     setSentTo(null);
@@ -62,12 +65,12 @@ export function MagicLinkForm() {
         errorCallbackURL: MAGIC_LINK_ERROR_PATH,
       });
       if (result.error) {
-        setFormError(authErrorMessage(result.error));
+        setFormError(authErrorMessage(result.error, translator));
       } else {
         setSentTo(email);
       }
     } catch {
-      setFormError(authErrorMessage(null));
+      setFormError(authErrorMessage(null, translator));
     } finally {
       setPending(false);
     }
@@ -82,17 +85,17 @@ export function MagicLinkForm() {
       className="flex flex-col gap-4"
     >
       <h2 id="magic-link-heading" className="text-base font-medium">
-        Sign in without a password
+        {t("magicLink.heading")}
       </h2>
       <FormError message={formError} focusOnShow />
       <FormField
         id="magic-link-email"
         name="email"
-        label="Email"
+        label={t("common.email")}
         type="email"
         autoComplete="email"
         inputMode="email"
-        hint="We'll email you a link that signs you in."
+        hint={t("magicLink.hint")}
         required
         error={emailError}
       />
@@ -100,11 +103,11 @@ export function MagicLinkForm() {
         {(describedBy) => (
           <SubmitButton
             pending={pending}
-            pendingLabel="Sending…"
+            pendingLabel={t("common.sending")}
             className={secondaryButtonClass}
             describedBy={describedBy}
           >
-            Email me a sign-in link
+            {t("magicLink.submit")}
           </SubmitButton>
         )}
       </LastUsedMarker>
@@ -112,12 +115,10 @@ export function MagicLinkForm() {
         {sentTo ? (
           <div className="flex flex-col gap-1 text-sm text-zinc-600 dark:text-zinc-400">
             <p className="font-medium text-zinc-900 dark:text-zinc-100">
-              Check your inbox
+              {t("common.checkInbox")}
             </p>
             <p>
-              If {sentTo} has an account, a sign-in link is on its way. It works
-              once, for {VALID_MINUTES} minutes. Accounts with two-factor
-              authentication sign in with their password instead.
+              {t("magicLink.sent", { email: sentTo, minutes: VALID_MINUTES })}
             </p>
           </div>
         ) : null}

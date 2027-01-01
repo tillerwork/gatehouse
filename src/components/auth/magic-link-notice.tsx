@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { FormError } from "@/components/auth/form-field";
+import { useTranslator } from "@/components/i18n/i18n-provider";
 import { magicLinkErrorMessage } from "@/lib/magic-link";
 
 /**
@@ -12,5 +13,8 @@ import { magicLinkErrorMessage } from "@/lib/magic-link";
  */
 export function MagicLinkNotice() {
   const searchParams = useSearchParams();
-  return <FormError message={magicLinkErrorMessage(searchParams)} />;
+  const translator = useTranslator();
+  return (
+    <FormError message={magicLinkErrorMessage(searchParams, translator)} />
+  );
 }

@@ -10,6 +10,7 @@ import {
   focusFirstError,
 } from "@/components/auth/form-field";
 import { LastUsedMarker } from "@/components/auth/last-used-marker";
+import { useTranslator } from "@/components/i18n/i18n-provider";
 import { authClient } from "@/lib/auth-client";
 import {
   authErrorMessage,
@@ -24,11 +25,7 @@ import { VERIFY_EMAIL_PATH } from "@/lib/email-verification";
 import { isAddAccountSearch, withAddAccount } from "@/lib/multi-session";
 import { FORGOT_PASSWORD_PATH } from "@/lib/password-reset";
 import { isTwoFactorRedirect, twoFactorPageURL } from "@/lib/two-factor";
-import {
-  INVALID_CREDENTIALS_MESSAGE,
-  isInvalidCredentials,
-  signInIdentifier,
-} from "@/lib/username";
+import { isInvalidCredentials, signInIdentifier } from "@/lib/username";
 
 const FIELD_ORDER = ["identifier", "password"] as const;
 
@@ -40,6 +37,8 @@ const FIELD_ORDER = ["identifier", "password"] as const;
  */
 export function SignInForm() {
   const router = useRouter();
+  const translator = useTranslator();
+  const { t } = translator;
   const [errors, setErrors] = useState<FieldErrors<SignInValues>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [unverified, setUnverified] = useState(false);
@@ -55,7 +54,7 @@ export function SignInForm() {
       password: String(data.get("password") ?? ""),
     };
 
-    const fieldErrors = validateSignIn(values);
+    const fieldErrors = validateSignIn(values, translator);
     setErrors(fieldErrors);
     setFormError(null);
     setUnverified(false);
@@ -82,8 +81,8 @@ export function SignInForm() {
       if (error) {
         setFormError(
           isInvalidCredentials(error)
-            ? INVALID_CREDENTIALS_MESSAGE
-            : authErrorMessage(error),
+            ? t("error.invalidCredentials")
+            : authErrorMessage(error, translator),
         );
         // Only sent after a correct password, so it reveals nothing new.
         setUnverified(isEmailNotVerified(error));
@@ -107,7 +106,7 @@ export function SignInForm() {
       }
       router.push(callbackURL);
     } catch {
-      setFormError(authErrorMessage(null));
+      setFormError(authErrorMessage(null, translator));
       setPending(false);
     }
   }
@@ -122,19 +121,19 @@ export function SignInForm() {
       <FormError message={formError} focusOnShow />
       {unverified ? (
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          No email?{" "}
+          {t("signIn.noVerificationEmail")}{" "}
           <Link
             href={VERIFY_EMAIL_PATH}
             className="font-medium text-zinc-900 underline dark:text-zinc-100"
           >
-            Send a new verification link
+            {t("signIn.resendVerification")}
           </Link>
         </p>
       ) : null}
       <FormField
         id="sign-in-identifier"
         name="identifier"
-        label="Email or username"
+        label={t("signIn.identifierLabel")}
         type="text"
         autoComplete="username"
         autoCapitalize="none"
@@ -145,7 +144,7 @@ export function SignInForm() {
       <FormField
         id="sign-in-password"
         name="password"
-        label="Password"
+        label={t("common.password")}
         type="password"
         autoComplete="current-password"
         required
@@ -156,17 +155,17 @@ export function SignInForm() {
           href={FORGOT_PASSWORD_PATH}
           className="font-medium text-zinc-900 underline dark:text-zinc-100"
         >
-          Forgot your password?
+          {t("signIn.forgotPassword")}
         </Link>
       </p>
       <LastUsedMarker option="password">
         {(describedBy) => (
           <SubmitButton
             pending={pending}
-            pendingLabel="Signing in…"
+            pendingLabel={t("common.signingIn")}
             describedBy={describedBy}
           >
-            Sign in
+            {t("common.signIn")}
           </SubmitButton>
         )}
       </LastUsedMarker>
